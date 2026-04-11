@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyperspectral Mineral Exploration Analysis</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .main-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            margin: 20px;
+            padding: 30px;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 3px solid #667eea;
+        }
+        
+        .header h1 {
+            color: #667eea;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        
+        .step-card {
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            transition: all 0.3s;
+        }
+        
+        .step-card:hover {
+            border-color: #667eea;
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.2);
+        }
+        
+        .step-card.active {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+        
+        .step-number {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            background: #667eea;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 40px;
+            font-weight: bold;
+            margin-right: 15px;
+        }
+        
+        #map {
+            height: 500px;
+            width: 100%;
+            border-radius: 10px;
+            border: 2px solid #e0e0e0;
+        }
+        
+        .preview-container {
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        .preview-image {
+            max-width: 100%;
+            border-radius: 10px;
+            border: 2px solid #e0e0e0;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            padding: 12px 30px;
+            font-weight: bold;
+            border-radius: 25px;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+        
+        .result-card {
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            transition: all 0.3s;
+        }
+        
+        .result-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        
+        .result-card img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        
+        .result-card-title {
+            padding: 15px;
+            background: #f8f9fa;
+            font-weight: bold;
+            text-align: center;
+        }
+        
+        .loading-spinner {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .loading-spinner.active {
+            display: block;
+        }
+        
+        .status-message {
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            display: none;
+        }
+        
+        .status-message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status-message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .crop-controls {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+        
+        .crop-input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .crop-input-group input {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        
+        .satellite-card {
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .satellite-card:hover {
+            border-color: #667eea;
+            transform: translateY(-3px);
+        }
+        
+        .satellite-card.selected {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+        
+        .mineral-summary-card {
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            background: #f8f9fa;
+        }
+        
+        .mineral-summary-card h5 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+        
+        .mineral-info-item {
+            margin-bottom: 10px;
+            padding: 10px;
+            background: white;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .mineral-info-item strong {
+            color: #667eea;
+        }
+        
+        .applications-list {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        
+        .applications-list li {
+            padding: 5px 0;
+            padding-left: 20px;
+            position: relative;
+        }
+        
+        .applications-list li:before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: #28a745;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="main-container">
+            <!-- Header with GSCO Logo -->
+            <div class="header">
+                <div class="mb-3">
+                    <img src="/static/gsco_logo.jpg" alt="Global Supply Chain Observatory" style="max-width: 100%; max-height: 150px; margin-bottom: 15px; object-fit: contain;" onerror="this.style.display='none'">
+                </div>
+                <h1><i class="fas fa-satellite"></i> Hyperspectral Mineral Exploration</h1>
+                <p class="text-muted">Select satellite data, choose location, and analyze mineral composition</p>
+            </div>
+            
+            <!-- Status Messages -->
+            <div id="statusMessage" class="status-message"></div>
+            
+            <!-- Step 1: Satellite Selection -->
+            <div class="step-card" id="step1">
+                <h3><span class="step-number">1</span>Select Hyperspectral Satellite Data</h3>
+                <div id="satelliteOptions" class="row">
+                    <!-- Satellite options will be loaded here -->
+                </div>
+            </div>
+            
+            <!-- Step 2: Location Selection -->
+            <div class="step-card" id="step2">
+                <h3><span class="step-number">2</span>Select Location on World Map</h3>
+                <p class="text-muted">Search for a location or draw a rectangle on the map to crop the region</p>
+                
+                <!-- Location Search Bar -->
+                <div class="mb-3">
+                    <div class="input-group">
+                        <input type="text" id="locationSearch" class="form-control" placeholder="Search for a location (e.g., Ambadungar, India)">
+                        <button class="btn btn-outline-secondary" type="button" id="searchBtn">
+                            <i class="fas fa-search"></i> Search
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Map Controls -->
+                <div class="mb-2">
+                    <button id="drawRectangleBtn" class="btn btn-sm btn-info">
+                        <i class="fas fa-draw-polygon"></i> Draw Rectangle to Crop
+                    </button>
+                    <button id="clearRectangleBtn" class="btn btn-sm btn-secondary" style="display: none;">
+                        <i class="fas fa-times"></i> Clear Rectangle
+                    </button>
+                </div>
+                
+                <div id="map"></div>
+                <div class="mt-3">
+                    <button id="loadDataBtn" class="btn btn-primary" disabled>
+                        <i class="fas fa-download"></i> Load Demo Data for Selected Location
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Step 3: Data Preview -->
+            <div class="step-card" id="step3" style="display: none;">
+                <h3><span class="step-number">3</span>Data Preview & Crop Region</h3>
+                <div id="dataInfo" class="mb-3"></div>
+                <div class="preview-container">
+                    <img id="rgbPreview" class="preview-image" alt="RGB Preview">
+                </div>
+                <div class="crop-controls">
+                    <h5>Crop Region (Optional)</h5>
+                    <p class="text-muted small">Specify pixel coordinates to crop the region of interest</p>
+                    <div class="crop-input-group">
+                        <input type="number" id="cropMinRow" placeholder="Min Row" value="0">
+                        <input type="number" id="cropMinCol" placeholder="Min Col" value="0">
+                        <input type="number" id="cropMaxRow" placeholder="Max Row">
+                        <input type="number" id="cropMaxCol" placeholder="Max Col">
+                    </div>
+                    <button id="cropBtn" class="btn btn-secondary">
+                        <i class="fas fa-crop"></i> Crop Region
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Step 4: Run Analysis -->
+            <div class="step-card" id="step4" style="display: none;">
+                <h3><span class="step-number">4</span>Run Mineral Exploration Analysis</h3>
+                <p class="text-muted">Perform comprehensive mineral mapping analysis</p>
+                <button id="runAnalysisBtn" class="btn btn-primary btn-lg">
+                    <i class="fas fa-play"></i> Run Analysis
+                </button>
+                <div class="loading-spinner" id="loadingSpinner">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2">Processing analysis... This may take a few minutes.</p>
+                </div>
+            </div>
+            
+            <!-- Step 5: Results -->
+            <div class="step-card" id="step5" style="display: none;">
+                <h3><span class="step-number">5</span>Analysis Results</h3>
+                
+                <!-- Mineral Summary Section -->
+                <div id="mineralSummary" class="mb-4">
+                    <!-- Summary will be displayed here -->
+                </div>
+                
+                <!-- Results Grid -->
+                <h4 class="mt-4 mb-3">Mineral Maps</h4>
+                <div id="resultsContainer" class="results-grid">
+                    <!-- Results will be displayed here -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Leaflet Draw for rectangle drawing -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+    
+    <!-- Nominatim Geocoding for location search -->
+    <script src="https://unpkg.com/leaflet-control-geocoder@1.13.0/dist/Control.Geocoder.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder@1.13.0/dist/Control.Geocoder.css" />
+    
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        // Global variables
+        let map;
+        let selectedSatellite = null;
+        let selectedLocation = null;
+        let marker = null;
+        let dataLoaded = false;
+        let drawnRectangle = null;
+        let drawControl = null;
+        let isDrawing = false;
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeMap();
+            loadSatelliteTypes();
+            setupEventListeners();
+        });
+        
+        function initializeMap() {
+            // Initialize map centered on India (Ambadungar area for demo)
+            map = L.map('map').setView([23.5, 73.5], 6);
+            
+            // Add tile layer
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(map);
+            
+            // Add geocoder for location search
+            const geocoder = L.Control.Geocoder.nominatim();
+            const geocoderControl = L.Control.geocoder({
+                geocoder: geocoder,
+                placeholder: 'Search location...',
+                defaultMarkGeocode: false
+            }).addTo(map);
+            
+            geocoderControl.on('markgeocode', function(e) {
+                const latlng = e.geocode.center;
+                selectedLocation = {
+                    lat: latlng.lat,
+                    lng: latlng.lng
+                };
+                
+                map.setView(latlng, 10);
+                
+                // Remove existing marker
+                if (marker) {
+                    map.removeLayer(marker);
+                }
+                
+                // Add new marker
+                marker = L.marker([selectedLocation.lat, selectedLocation.lng])
+                    .addTo(map)
+                    .bindPopup(`Selected Location<br>Lat: ${selectedLocation.lat.toFixed(4)}<br>Lng: ${selectedLocation.lng.toFixed(4)}`)
+                    .openPopup();
+                
+                // Enable load data button
+                if (selectedSatellite) {
+                    document.getElementById('loadDataBtn').disabled = false;
+                }
+            });
+            
+            // Initialize draw control for rectangle
+            drawControl = new L.Control.Draw({
+                draw: {
+                    rectangle: {
+                        shapeOptions: {
+                            color: '#667eea',
+                            weight: 2
+                        }
+                    },
+                    polygon: false,
+                    circle: false,
+                    marker: false,
+                    circlemarker: false,
+                    polyline: false
+                },
+                edit: {
+                    featureGroup: new L.FeatureGroup(),
+                    remove: true
+                }
+            });
+            
+            // Handle rectangle drawing
+            map.on(L.Draw.Event.CREATED, function(e) {
+                const type = e.layerType;
+                const layer = e.layer;
+                
+                if (type === 'rectangle') {
+                    // Remove previous rectangle
+                    if (drawnRectangle) {
+                        map.removeLayer(drawnRectangle);
+                    }
+                    
+                    drawnRectangle = layer;
+                    drawnRectangle.addTo(map);
+                    
+                    const bounds = layer.getBounds();
+                    selectedLocation = {
+                        lat: bounds.getCenter().lat,
+                        lng: bounds.getCenter().lng,
+                        bounds: [
+                            bounds.getSouth(),
+                            bounds.getWest(),
+                            bounds.getNorth(),
+                            bounds.getEast()
+                        ]
+                    };
+                    
+                    document.getElementById('clearRectangleBtn').style.display = 'inline-block';
+                    document.getElementById('drawRectangleBtn').textContent = '✓ Rectangle Drawn';
+                    document.getElementById('drawRectangleBtn').classList.remove('btn-info');
+                    document.getElementById('drawRectangleBtn').classList.add('btn-success');
+                    
+                    // Enable load data button
+                    if (selectedSatellite) {
+                        document.getElementById('loadDataBtn').disabled = false;
+                    }
+                }
+            });
+            
+            // Add click handler as fallback
+            map.on('click', function(e) {
+                if (!isDrawing) {
+                    selectedLocation = {
+                        lat: e.latlng.lat,
+                        lng: e.latlng.lng
+                    };
+                    
+                    // Remove existing marker
+                    if (marker) {
+                        map.removeLayer(marker);
+                    }
+                    
+                    // Add new marker
+                    marker = L.marker([selectedLocation.lat, selectedLocation.lng])
+                        .addTo(map)
+                        .bindPopup(`Selected Location<br>Lat: ${selectedLocation.lat.toFixed(4)}<br>Lng: ${selectedLocation.lng.toFixed(4)}`)
+                        .openPopup();
+                    
+                    // Enable load data button
+                    if (selectedSatellite) {
+                        document.getElementById('loadDataBtn').disabled = false;
+                    }
+                }
+            });
+        }
+        
+        function loadSatelliteTypes() {
+            fetch('/api/satellite_types')
+                .then(response => response.json())
+                .then(data => {
+                    const container = document.getElementById('satelliteOptions');
+                    data.satellites.forEach(sat => {
+                        const card = document.createElement('div');
+                        card.className = 'col-md-4';
+                        card.innerHTML = `
+                            <div class="satellite-card" data-satellite="${sat.id}">
+                                <h5>${sat.name}</h5>
+                                <p class="text-muted small">${sat.description}</p>
+                                <p><strong>Wavelength:</strong> ${sat.wavelength_range}</p>
+                                <p><strong>Bands:</strong> ${sat.bands}</p>
+                            </div>
+                        `;
+                        card.querySelector('.satellite-card').addEventListener('click', function() {
+                            // Remove previous selection
+                            document.querySelectorAll('.satellite-card').forEach(c => c.classList.remove('selected'));
+                            this.classList.add('selected');
+                            selectedSatellite = sat.id;
+                            
+                            // Enable load button if location is selected
+                            if (selectedLocation) {
+                                document.getElementById('loadDataBtn').disabled = false;
+                            }
+                        });
+                        container.appendChild(card);
+                    });
+                })
+                .catch(error => {
+                    showStatus('Error loading satellite types: ' + error, 'error');
+                });
+        }
+        
+        function setupEventListeners() {
+            document.getElementById('loadDataBtn').addEventListener('click', loadDemoData);
+            document.getElementById('cropBtn').addEventListener('click', cropRegion);
+            document.getElementById('runAnalysisBtn').addEventListener('click', runAnalysis);
+            document.getElementById('searchBtn').addEventListener('click', searchLocation);
+            document.getElementById('locationSearch').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    searchLocation();
+                }
+            });
+            document.getElementById('drawRectangleBtn').addEventListener('click', enableRectangleDrawing);
+            document.getElementById('clearRectangleBtn').addEventListener('click', clearRectangle);
+        }
+        
+        function searchLocation() {
+            const query = document.getElementById('locationSearch').value;
+            if (!query) return;
+            
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.length > 0) {
+                        const result = data[0];
+                        const lat = parseFloat(result.lat);
+                        const lon = parseFloat(result.lon);
+                        
+                        selectedLocation = { lat, lng: lon };
+                        map.setView([lat, lon], 12);
+                        
+                        // Remove existing marker
+                        if (marker) {
+                            map.removeLayer(marker);
+                        }
+                        
+                        // Add new marker
+                        marker = L.marker([lat, lon])
+                            .addTo(map)
+                            .bindPopup(`<b>${result.display_name}</b><br>Lat: ${lat.toFixed(4)}<br>Lng: ${lon.toFixed(4)}`)
+                            .openPopup();
+                        
+                        // Enable load data button
+                        if (selectedSatellite) {
+                            document.getElementById('loadDataBtn').disabled = false;
+                        }
+                        
+                        showStatus(`Location found: ${result.display_name}`, 'success');
+                    } else {
+                        showStatus('Location not found. Please try a different search term.', 'error');
+                    }
+                })
+                .catch(error => {
+                    showStatus('Error searching location: ' + error, 'error');
+                });
+        }
+        
+        function enableRectangleDrawing() {
+            isDrawing = true;
+            map.addControl(drawControl);
+            drawControl.setDrawingOptions({
+                rectangle: true
+            });
+            document.getElementById('drawRectangleBtn').textContent = 'Drawing... Click and drag on map';
+        }
+        
+        function clearRectangle() {
+            if (drawnRectangle) {
+                map.removeLayer(drawnRectangle);
+                drawnRectangle = null;
+            }
+            document.getElementById('clearRectangleBtn').style.display = 'none';
+            document.getElementById('drawRectangleBtn').textContent = 'Draw Rectangle to Crop';
+            document.getElementById('drawRectangleBtn').classList.remove('btn-success');
+            document.getElementById('drawRectangleBtn').classList.add('btn-info');
+            isDrawing = false;
+        }
+        
+        function loadDemoData() {
+            if (!selectedSatellite || !selectedLocation) {
+                showStatus('Please select both satellite type and location', 'error');
+                return;
+            }
+            
+            showStatus('Loading demo data...', 'success');
+            document.getElementById('loadDataBtn').disabled = true;
+            
+            const bounds = [
+                selectedLocation.lat - 0.1,
+                selectedLocation.lng - 0.1,
+                selectedLocation.lat + 0.1,
+                selectedLocation.lng + 0.1
+            ];
+            
+            fetch('/api/load_demo_data', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    satellite_type: selectedSatellite,
+                    bounds: bounds
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showStatus(data.message, 'success');
+                    dataLoaded = true;
+                    
+                    // Show step 3
+                    document.getElementById('step3').style.display = 'block';
+                    document.getElementById('step3').classList.add('active');
+                    
+                    // Display data info
+                    document.getElementById('dataInfo').innerHTML = `
+                        <div class="alert alert-info">
+                            <strong>Data Loaded:</strong><br>
+                            Image Shape: ${data.image_shape.join(' × ')}<br>
+                            Wavelength Range: ${data.wavelength_range[0]} - ${data.wavelength_range[1]} nm<br>
+                            Number of Bands: ${data.n_bands}
+                        </div>
+                    `;
+                    
+                    // Display RGB preview
+                    if (data.rgb_preview) {
+                        document.getElementById('rgbPreview').src = data.rgb_preview;
+                    }
+                    
+                    // Set default crop values
+                    document.getElementById('cropMaxRow').value = data.image_shape[0];
+                    document.getElementById('cropMaxCol').value = data.image_shape[1];
+                    
+                    // Show step 4
+                    document.getElementById('step4').style.display = 'block';
+                    document.getElementById('step4').classList.add('active');
+                } else {
+                    showStatus(data.message, 'error');
+                    document.getElementById('loadDataBtn').disabled = false;
+                }
+            })
+            .catch(error => {
+                showStatus('Error loading data: ' + error, 'error');
+                document.getElementById('loadDataBtn').disabled = false;
+            });
+        }
+        
+        function cropRegion() {
+            const minRow = parseInt(document.getElementById('cropMinRow').value) || 0;
+            const minCol = parseInt(document.getElementById('cropMinCol').value) || 0;
+            const maxRow = parseInt(document.getElementById('cropMaxRow').value);
+            const maxCol = parseInt(document.getElementById('cropMaxCol').value);
+            
+            if (!maxRow || !maxCol) {
+                showStatus('Please specify max row and column values', 'error');
+                return;
+            }
+            
+            showStatus('Cropping region...', 'success');
+            document.getElementById('cropBtn').disabled = true;
+            
+            fetch('/api/crop_region', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    crop_bounds: [minRow, minCol, maxRow, maxCol]
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showStatus(data.message, 'success');
+                    
+                    // Update data info
+                    document.getElementById('dataInfo').innerHTML = `
+                        <div class="alert alert-success">
+                            <strong>Region Cropped:</strong><br>
+                            New Image Shape: ${data.image_shape.join(' × ')}
+                        </div>
+                    `;
+                    
+                    // Update RGB preview
+                    if (data.rgb_preview) {
+                        document.getElementById('rgbPreview').src = data.rgb_preview;
+                    }
+                } else {
+                    showStatus(data.message, 'error');
+                }
+                document.getElementById('cropBtn').disabled = false;
+            })
+            .catch(error => {
+                showStatus('Error cropping region: ' + error, 'error');
+                document.getElementById('cropBtn').disabled = false;
+            });
+        }
+        
+        function runAnalysis() {
+            if (!dataLoaded) {
+                showStatus('Please load data first', 'error');
+                return;
+            }
+            
+            showStatus('Starting analysis...', 'success');
+            document.getElementById('runAnalysisBtn').disabled = true;
+            document.getElementById('loadingSpinner').classList.add('active');
+            
+            fetch('/api/run_analysis', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('loadingSpinner').classList.remove('active');
+                
+                if (data.success) {
+                    showStatus(data.message, 'success');
+                    
+                    // Show step 5
+                    document.getElementById('step5').style.display = 'block';
+                    document.getElementById('step5').classList.add('active');
+                    
+                    // Display mineral summary
+                    if (data.summary) {
+                        displayMineralSummary(data.summary);
+                    }
+                    
+                    // Display results
+                    const container = document.getElementById('resultsContainer');
+                    container.innerHTML = '';
+                    
+                    Object.entries(data.results).forEach(([name, imgData]) => {
+                        const card = document.createElement('div');
+                        card.className = 'result-card';
+                        card.innerHTML = `
+                            <img src="${imgData}" alt="${name}">
+                            <div class="result-card-title">${name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</div>
+                        `;
+                        container.appendChild(card);
+                    });
+                } else {
+                    showStatus(data.message, 'error');
+                    document.getElementById('runAnalysisBtn').disabled = false;
+                }
+            })
+            .catch(error => {
+                showStatus('Error running analysis: ' + error, 'error');
+                document.getElementById('loadingSpinner').classList.remove('active');
+                document.getElementById('runAnalysisBtn').disabled = false;
+            });
+        }
+        
+        function showStatus(message, type) {
+            const statusEl = document.getElementById('statusMessage');
+            statusEl.textContent = message;
+            statusEl.className = `status-message ${type}`;
+            statusEl.style.display = 'block';
+            
+            // Auto-hide after 5 seconds
+            setTimeout(() => {
+                statusEl.style.display = 'none';
+            }, 5000);
+        }
+        
+        function displayMineralSummary(summary) {
+            const container = document.getElementById('mineralSummary');
+            let html = '<h4 class="mb-3">Mineral Exploration Summary</h4>';
+            
+            // Overall assessment
+            if (summary.overall_assessment) {
+                html += `<div class="alert alert-info"><strong>Overall Assessment:</strong> ${summary.overall_assessment}</div>`;
+            }
+            
+            // Image info
+            if (summary.image_info) {
+                html += `
+                    <div class="mineral-info-item">
+                        <strong>Analysis Area:</strong> ${summary.image_info.dimensions} 
+                        (Estimated: ${summary.image_info.estimated_area_km2} km²)
+                    </div>
+                `;
+            }
+            
+            // Mineral details
+            if (summary.minerals) {
+                Object.entries(summary.minerals).forEach(([key, mineral]) => {
+                    if (mineral.detected) {
+                        html += `
+                            <div class="mineral-summary-card">
+                                <h5><i class="fas fa-gem"></i> ${mineral.name}</h5>
+                                
+                                <div class="mineral-info-item">
+                                    <strong>Detection Status:</strong> <span class="text-success">Detected</span>
+                                </div>
+                                
+                                <div class="mineral-info-item">
+                                    <strong>Confidence Levels:</strong><br>
+                                    High (&lt;15°): ${mineral.confidence.high}% | 
+                                    Moderate (&lt;20°): ${mineral.confidence.moderate}% | 
+                                    Low (&lt;25°): ${mineral.confidence.low}%
+                                </div>
+                                
+                                <div class="mineral-info-item">
+                                    <strong>Abundance:</strong> ${mineral.abundance.percentage}% of analyzed area
+                                    (${mineral.abundance.area_km2} km², ${mineral.abundance.pixels.toLocaleString()} pixels)
+                                </div>
+                                
+                                <div class="mineral-info-item">
+                                    <strong>Estimated Quantity:</strong> ~${mineral.estimated_quantity.tonnes.toLocaleString()} tonnes
+                                    <small class="text-muted">${mineral.estimated_quantity.note}</small>
+                                </div>
+                                
+                                <div class="mineral-info-item">
+                                    <strong>Mean Spectral Angle:</strong> ${mineral.mean_spectral_angle}°
+                                </div>
+                                
+                                ${mineral.types && mineral.types.length > 0 ? `
+                                    <div class="mineral-info-item">
+                                        <strong>Mineral Types:</strong> ${mineral.types.join(', ')}
+                                    </div>
+                                ` : ''}
+                                
+                                ${mineral.description ? `
+                                    <div class="mineral-info-item">
+                                        <strong>Description:</strong> ${mineral.description}
+                                    </div>
+                                ` : ''}
+                                
+                                ${mineral.applications && mineral.applications.length > 0 ? `
+                                    <div class="mineral-info-item">
+                                        <strong>Applications & Usage:</strong>
+                                        <ul class="applications-list">
+                                            ${mineral.applications.map(app => `<li>${app}</li>`).join('')}
+                                        </ul>
+                                    </div>
+                                ` : ''}
+                                
+                                ${mineral.economic_value ? `
+                                    <div class="mineral-info-item">
+                                        <strong>Economic Value:</strong> ${mineral.economic_value}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        `;
+                    } else {
+                        html += `
+                            <div class="mineral-summary-card" style="opacity: 0.6;">
+                                <h5><i class="fas fa-gem"></i> ${mineral.name}</h5>
+                                <div class="mineral-info-item">
+                                    <strong>Detection Status:</strong> <span class="text-muted">Not Detected</span>
+                                </div>
+                            </div>
+                        `;
+                    }
+                });
+            }
+            
+            container.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
