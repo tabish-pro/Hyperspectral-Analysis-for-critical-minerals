@@ -17,18 +17,31 @@ import matplotlib.pyplot as plt
 
 from mineral_exploration_analysis import MineralExplorationAnalysis
 from enmap_data_loader import EnMAPDataLoader
+import ree_data_service as ree_svc
 import warnings
 warnings.filterwarnings('ignore')
 
 app = Flask(__name__, static_folder='static', static_url_path='/static')
 CORS(app)
 
-# Configuration
-UPLOAD_FOLDER = 'uploads'
-RESULTS_FOLDER = 'web_results'
-DEMO_DATA_DIR = 'extracted_enmap_data'
+# ── Paths ─────────────────────────────────────────────────────────────────────
+# Ambadungar dataset directory (Previous Student Projects)
+AMBADUNGAR_DATA_DIR = Path(
+    r"C:\Users\oshih\OneDrive - nagaokaut.ac.jp\Nakayama Lab"
+    r"\Cambridge University\Previous Student Projects\Oshi Project"
+    r"\Hyperspectral_python\EnMAP_Ambadungardata_1"
+)
 
-# Create necessary directories
+UPLOAD_FOLDER   = 'uploads'
+RESULTS_FOLDER  = 'web_results'
+
+# Use the Ambadungar extracted_enmap_data if it exists, else fallback to local
+_ambadungar_extract = AMBADUNGAR_DATA_DIR / 'extracted_enmap_data'
+DEMO_DATA_DIR = str(_ambadungar_extract) if _ambadungar_extract.exists() else 'extracted_enmap_data'
+
+# Pre-computed mineral mapping results from the Ambadungar project
+PRECOMPUTED_RESULTS_DIR = AMBADUNGAR_DATA_DIR / 'mineral_mapping_results'
+
 for folder in [UPLOAD_FOLDER, RESULTS_FOLDER]:
     os.makedirs(folder, exist_ok=True)
 
@@ -139,8 +152,9 @@ def load_demo_data():
                 'message': f'Demo mode currently supports EnMAP only. {satellite_type} support coming soon.'
             }), 400
         
-        # Initialize analysis with demo data
-        demo_analysis = MineralExplorationAnalysis(data_dir=".")
+        # Initialize analysis with demo data – use Ambadungar dir if available
+        _data_dir = str(AMBADUNGAR_DATA_DIR) if AMBADUNGAR_DATA_DIR.exists() else "."
+        demo_analysis = MineralExplorationAnalysis(data_dir=_data_dir)
         
         # Load from extracted data
         extract_dir = Path(DEMO_DATA_DIR)
@@ -488,6 +502,164 @@ def generate_rgb_preview(image_data, wavelengths):
         import traceback
         traceback.print_exc()
         return None
+
+@app.route('/api/health', methods=['GET'])
+def health():
+    """Health-check endpoint"""
+    return jsonify({'status': 'ok', 'data_loaded': demo_analysis is not None})
+
+
+@app.route('/api/spectral_info', methods=['GET'])
+def spectral_info():
+    """Return wavelength array for current data"""
+    global demo_analysis
+    if demo_analysis is None or demo_analysis.wavelengths is None:
+        return jsonify({'success': False, 'message': 'No data loaded'}), 400
+    return jsonify({
+        'success': True,
+        'wavelengths': demo_analysis.wavelengths.tolist(),
+        'n_bands': len(demo_analysis.wavelengths)
+    })
+
+
+@app.route('/api/pixel_spectrum', methods=['POST'])
+def pixel_spectrum():
+    """Return spectrum for a given pixel coordinate"""
+    global demo_analysis
+    if demo_analysis is None or demo_analysis.image_data is None:
+        return jsonify({'success': False, 'message': 'No data loaded'}), 400
+    try:
+        data = request.json
+        row = int(data.get('row', 0))
+        col = int(data.get('col', 0))
+        rows, cols, _ = demo_analysis.image_data.shape
+        row = max(0, min(rows - 1, row))
+        col = max(0, min(cols - 1, col))
+        spectrum = demo_analysis.image_data[row, col, :].tolist()
+        return jsonify({
+            'success': True,
+            'row': row,
+            'col': col,
+            'spectrum': spectrum,
+            'wavelengths': demo_analysis.wavelengths.tolist()
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/precomputed_results', methods=['GET'])
+def precomputed_results():
+    """Return pre-computed mineral mapping results from the Ambadungar project."""
+    if not PRECOMPUTED_RESULTS_DIR.exists():
+        return jsonify({'success': False, 'message': 'Pre-computed results not found.'}), 404
+
+    result_files = {}
+    png_files = sorted(PRECOMPUTED_RESULTS_DIR.glob('*.png'))
+    for fp in png_files:
+        with open(fp, 'rb') as f:
+            img_data = base64.b64encode(f.read()).decode('utf-8')
+        result_files[fp.stem] = f'data:image/png;base64,{img_data}'
+
+    # Load the pre-computed report JSON if available
+    report_json = AMBADUNGAR_DATA_DIR / 'mineral_exploration_report.json'
+    summary = {}
+    if report_json.exists():
+        try:
+            with open(report_json) as f:
+                summary = json.load(f)
+        except Exception:
+            pass
+
+    return jsonify({
+        'success': True,
+        'source': 'Ambadungar EnMAP Dataset (pre-computed)',
+        'results': result_files,
+        'summary': summary,
+        'result_count': len(result_files)
+    })
+
+
+@app.route('/api/list_scenes', methods=['GET'])
+def list_scenes():
+    """List all available EnMAP ZIP scenes from the Ambadungar dataset."""
+    l2a_dir = AMBADUNGAR_DATA_DIR / 'dims_op_oc_oc-en_703088011_1' / 'EnMAP_Ambadungar_1' / 'ENMAP.HSI.L2A'
+    scenes = []
+    if l2a_dir.exists():
+        for zf in sorted(l2a_dir.glob('*.ZIP')):
+            scenes.append({
+                'filename': zf.name,
+                'size_mb': round(zf.stat().st_size / (1024 * 1024), 1),
+                'date': zf.name.split('_')[2] if '_' in zf.name else ''
+            })
+    return jsonify({'success': True, 'scenes': scenes, 'count': len(scenes)})
+
+
+@app.route('/api/data_status', methods=['GET'])
+def data_status():
+    """Report what data is available on disk."""
+    spectral_exists  = (Path(DEMO_DATA_DIR) / 'spectral.tif').exists()
+    precomp_exists   = PRECOMPUTED_RESULTS_DIR.exists()
+    precomp_count    = len(list(PRECOMPUTED_RESULTS_DIR.glob('*.png'))) if precomp_exists else 0
+    l2a_dir = AMBADUNGAR_DATA_DIR / 'dims_op_oc_oc-en_703088011_1' / 'EnMAP_Ambadungar_1' / 'ENMAP.HSI.L2A'
+    scene_count = len(list(l2a_dir.glob('*.ZIP'))) if l2a_dir.exists() else 0
+
+    return jsonify({
+        'success': True,
+        'ambadungar_data_dir': str(AMBADUNGAR_DATA_DIR),
+        'spectral_tif_available': spectral_exists,
+        'precomputed_results_available': precomp_exists,
+        'precomputed_result_count': precomp_count,
+        'raw_scene_count': scene_count,
+        'demo_data_dir': DEMO_DATA_DIR
+    })
+
+
+# ── REE Database API ──────────────────────────────────────────────────────────
+
+@app.route('/api/ree/all', methods=['GET'])
+def ree_all():
+    """Return full GeoJSON FeatureCollection of all REE deposits."""
+    try:
+        data = ree_svc.load_all()
+        resp = jsonify(data)
+        resp.headers['Cache-Control'] = 'public, max-age=3600'
+        return resp
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/ree/stats', methods=['GET'])
+def ree_stats():
+    """Aggregate statistics for charts."""
+    try:
+        return jsonify(ree_svc.get_stats())
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/ree/filter', methods=['GET'])
+def ree_filter():
+    """Filtered subset of deposits."""
+    try:
+        region   = request.args.get('region')
+        country  = request.args.get('country')
+        dep_type = request.args.get('dep_type')
+        status   = request.args.get('status')
+        search   = request.args.get('search')
+        limit    = request.args.get('limit', type=int)
+
+        features = ree_svc.filter_features(
+            region=region, country=country, dep_type=dep_type,
+            status=status, search=search, limit=limit
+        )
+        return jsonify({
+            'type': 'FeatureCollection',
+            'features': features,
+            'count': len(features)
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)
