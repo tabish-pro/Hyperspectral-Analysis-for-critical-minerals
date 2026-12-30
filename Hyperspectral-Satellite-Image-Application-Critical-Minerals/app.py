@@ -18,6 +18,10 @@ import matplotlib.pyplot as plt
 from mineral_exploration_analysis import MineralExplorationAnalysis
 from enmap_data_loader import EnMAPDataLoader
 import ree_data_service as ree_svc
+from regions import latlon
+from scene_import import catalogue, load_scene
+from zipfile import BadZipFile
+from xml.etree.ElementTree import ParseError
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -26,11 +30,7 @@ CORS(app)
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 # Ambadungar dataset directory (Previous Student Projects)
-AMBADUNGAR_DATA_DIR = Path(
-    r"C:\Users\oshih\OneDrive - nagaokaut.ac.jp\Nakayama Lab"
-    r"\Cambridge University\Previous Student Projects\Oshi Project"
-    r"\Hyperspectral_python\EnMAP_Ambadungardata_1"
-)
+AMBADUNGAR_DATA_DIR = Path(__file__).resolve().parent.parent / 'data'
 
 UPLOAD_FOLDER   = 'uploads'
 RESULTS_FOLDER  = 'web_results'
@@ -135,76 +135,55 @@ def get_satellite_types():
         ]
     })
 
-@app.route('/api/load_demo_data', methods=['POST'])
-def load_demo_data():
-    """Load demo data for the selected location"""
+SCENE_ROOTS = [AMBADUNGAR_DATA_DIR / 'raw', Path(__file__).resolve().parent / 'uploads']
+
+
+@app.get('/api/enmap/scenes')
+def enmap_scenes():
+    return jsonify(scenes=[dict(id=k, filename=p.name, size=p.stat().st_size)
+                           for k, p in catalogue(SCENE_ROOTS).items()])
+
+
+@app.post('/api/enmap/load')
+@app.post('/api/load_demo_data')
+def open_scene():
     global demo_analysis
-    
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get('satellite_type', 'enmap') != 'enmap':
+        return jsonify(success=False, message='Select an EnMAP product.'), 400
+    if request.path.endswith('load_demo_data'):
+        path = Path(DEMO_DATA_DIR) / 'spectral.tif'
+    else:
+        path = catalogue(SCENE_ROOTS).get(str(body.get('id')))
+    if not path or not path.is_file():
+        return jsonify(success=False, message='Scene not found. Refresh the local scene list or upload an EnMAP ZIP.'), 404
     try:
-        data = request.json
-        satellite_type = data.get('satellite_type', 'enmap')
-        bounds = data.get('bounds')  # [min_lat, min_lon, max_lat, max_lon]
-        
-        # For demo, use existing EnMAP data
-        if satellite_type != 'enmap':
-            return jsonify({
-                'success': False,
-                'message': f'Demo mode currently supports EnMAP only. {satellite_type} support coming soon.'
-            }), 400
-        
-        # Initialize analysis with demo data – use Ambadungar dir if available
-        _data_dir = str(AMBADUNGAR_DATA_DIR) if AMBADUNGAR_DATA_DIR.exists() else "."
-        demo_analysis = MineralExplorationAnalysis(data_dir=_data_dir)
-        
-        # Load from extracted data
-        extract_dir = Path(DEMO_DATA_DIR)
-        spectral_file = extract_dir / "spectral.tif"
-        
-        if not spectral_file.exists():
-            return jsonify({
-                'success': False,
-                'message': 'Demo data not found. Please ensure extracted_enmap_data/spectral.tif exists.'
-            }), 404
-        
-        # Load data (use subset for web demo to reduce processing time)
-        subset = (slice(0, 2000), slice(0, 2000))
-        data, metadata = demo_analysis.loader.load_hyperspectral_cube(
-            str(spectral_file),
-            subset=subset
-        )
-        
-        demo_analysis.image_data = data
-        demo_analysis.metadata = metadata
-        
-        # Get wavelengths
-        if 'wavelengths' in metadata:
-            demo_analysis.wavelengths = np.array(metadata['wavelengths'])
-        else:
-            n_bands = data.shape[2]
-            demo_analysis.wavelengths = np.linspace(420, 2450, n_bands)
-        
+        region = body.get('region')
+        if region is None and body.get('bounds') is not None:
+            bounds = body['bounds']
+            if not isinstance(bounds,list) or len(bounds)!=4:
+                raise ValueError('Expected south, west, north, east.')
+            region = dict(type='rectangle',bounds=[bounds[:2],bounds[2:]])
+        data, meta = load_scene(path,region)
+        meta['window_id'] = os.urandom(16).hex()
+        meta['geo']['scene'] = meta['scene']
+        scene = MineralExplorationAnalysis(data_dir=str(AMBADUNGAR_DATA_DIR))
+        scene.image_data, scene.metadata = data, meta
+        scene.wavelengths = np.asarray(meta['wavelengths'])
         from mineral_mapping import MineralMapper
-        demo_analysis.mapper = MineralMapper(demo_analysis.wavelengths)
-        
-        # Generate RGB preview
-        rgb_data = generate_rgb_preview(demo_analysis.image_data, demo_analysis.wavelengths)
-        
-        return jsonify({
-            'success': True,
-            'message': 'Demo data loaded successfully',
-            'image_shape': list(data.shape),
-            'wavelength_range': [float(demo_analysis.wavelengths[0]), float(demo_analysis.wavelengths[-1])],
-            'n_bands': len(demo_analysis.wavelengths),
-            'rgb_preview': rgb_data
-        })
-    
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'message': f'Error loading demo data: {str(e)}'
-        }), 500
+        scene.mapper = MineralMapper(scene.wavelengths, meta['fwhm'])
+        rgb = generate_rgb_preview(data, scene.wavelengths)
+        if not rgb:
+            raise ValueError('No usable RGB preview in this window.')
+        response = jsonify(success=True, image_shape=list(data.shape), n_bands=data.shape[2],
+                           wavelength_range=[meta['wavelengths'][0], meta['wavelengths'][-1]],
+                           rgb_preview=rgb, scene=meta['scene'], crs=str(meta['crs']),
+                           geo=meta['geo'],window_id=meta['window_id'], source_shape=meta['source_shape'], calibration=meta['calibration'])
+        demo_analysis = scene
+        return response
+    except (ValueError, OSError, RuntimeError, BadZipFile, ParseError) as exc:
+        return jsonify(success=False, message=f'Cannot import scene: {exc}'), 422
+
 
 @app.route('/api/crop_region', methods=['POST'])
 def crop_region():
@@ -232,6 +211,15 @@ def crop_region():
         
         # Crop the data
         cropped_data = demo_analysis.image_data[min_row:max_row, min_col:max_col, :]
+        if not cropped_data.size or not np.isfinite(cropped_data).all(axis=2).any():
+            return jsonify(success=False,message='Empty crop.'),400
+        from affine import Affine
+        meta = demo_analysis.metadata
+        meta['transform'] = meta['transform'] * Affine.translation(min_col,min_row)
+        meta.update(height=cropped_data.shape[0],width=cropped_data.shape[1],window_id=os.urandom(16).hex())
+        geo = meta['geo']
+        geo.update(row=geo['row']+min_row,col=geo['col']+min_col,transform=list(meta['transform'])[:6],
+                   pixels=int(np.isfinite(cropped_data).any(axis=2).sum()),type='pixel crop',outline=None)
         demo_analysis.image_data = cropped_data
         
         # Generate RGB preview of cropped region
@@ -239,7 +227,7 @@ def crop_region():
         
         return jsonify({
             'success': True,
-            'message': 'Region cropped successfully',
+            'message': 'Region cropped successfully', 'window_id':meta['window_id'], 'geo':geo,
             'image_shape': list(cropped_data.shape),
             'rgb_preview': rgb_data
         })
@@ -255,180 +243,37 @@ def crop_region():
 @app.route('/api/run_analysis', methods=['POST'])
 def run_analysis():
     """Run mineral exploration analysis"""
-    global demo_analysis
-    
+    from web_analysis import configuration, execute, RUN_LOCK
+    import shutil
+    scene = demo_analysis
+    if scene is None or scene.image_data is None:
+        return jsonify(success=False,message='Load a scene before analysis.'), 400
     try:
-        if demo_analysis is None or demo_analysis.image_data is None:
-            return jsonify({
-                'success': False,
-                'message': 'No data loaded. Please load data first.'
-            }), 400
-        
-        # Preprocess data
-        demo_analysis.preprocess_data()
-        
-        # Create output directory for this analysis
-        output_dir = Path(RESULTS_FOLDER) / f"analysis_{os.urandom(4).hex()}"
-        output_dir.mkdir(exist_ok=True)
-        
-        # Run analysis
-        demo_analysis.create_mineral_maps(output_dir=str(output_dir))
-        
-        # Calculate mineral statistics and summary
-        summary = calculate_mineral_summary(demo_analysis)
-        
-        # Get list of generated files
-        result_files = {}
-        for file_path in output_dir.glob("*.png"):
-            # Convert images to base64 for web display
-            with open(file_path, 'rb') as f:
-                img_data = base64.b64encode(f.read()).decode('utf-8')
-                result_files[file_path.stem] = f"data:image/png;base64,{img_data}"
-        
-        return jsonify({
-            'success': True,
-            'message': 'Analysis completed successfully',
-            'results': result_files,
-            'summary': summary,
-            'output_dir': str(output_dir)
-        })
-    
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'message': f'Error running analysis: {str(e)}'
-        }), 500
-
-def calculate_mineral_summary(analysis):
-    """Calculate comprehensive mineral summary with statistics"""
-    summary = {
-        'image_info': {},
-        'minerals': {},
-        'overall_assessment': ''
-    }
-    
-    try:
-        rows, cols, bands = analysis.image_data.shape
-        pixel_size_m = 30  # Approximate EnMAP pixel size in meters (adjust based on actual data)
-        area_per_pixel = (pixel_size_m ** 2) / 1000000  # Convert to km²
-        
-        total_area_km2 = rows * cols * area_per_pixel
-        total_pixels = rows * cols
-        
-        summary['image_info'] = {
-            'dimensions': f'{rows} × {cols} pixels',
-            'total_pixels': int(total_pixels),
-            'estimated_area_km2': round(total_area_km2, 2),
-            'pixel_size_m': pixel_size_m
-        }
-        
-        # Calculate spectral indices
-        indices = analysis.calculate_spectral_indices()
-        
-        # Perform SAM analysis for each mineral
-        for mineral_type in ['clay', 'iron_oxide', 'carbonate']:
-            try:
-                # SAM analysis
-                sam_map = analysis.perform_sam_analysis(mineral_type)
-                sam_deg = np.rad2deg(sam_map)
-                valid_mask = ~np.isnan(sam_deg)
-                
-                if np.sum(valid_mask) > 0:
-                    valid_sam = sam_deg[valid_mask]
-                    
-                    # Classification thresholds
-                    threshold_15 = np.sum(valid_sam < 15)
-                    threshold_20 = np.sum(valid_sam < 20)
-                    threshold_25 = np.sum(valid_sam < 25)
-                    total_valid = len(valid_sam)
-                    
-                    # Calculate percentages
-                    pct_15 = 100 * threshold_15 / total_valid
-                    pct_20 = 100 * threshold_20 / total_valid
-                    pct_25 = 100 * threshold_25 / total_valid
-                    
-                    # Estimate abundance (using 20° threshold as moderate confidence)
-                    detected_pixels = threshold_20
-                    detected_area_km2 = detected_pixels * area_per_pixel
-                    abundance_pct = pct_20
-                    
-                    # Estimate quantity (rough estimate based on typical mineral densities)
-                    # This is a simplified model - actual estimates would require ground truth
-                    density_kg_m3 = {
-                        'clay': 2000,
-                        'iron_oxide': 5000,
-                        'carbonate': 2700
-                    }
-                    
-                    # Assume average depth of 1 meter for surface minerals
-                    depth_m = 1.0
-                    volume_m3 = detected_area_km2 * 1000000 * depth_m  # Convert km² to m²
-                    estimated_tonnes = (volume_m3 * density_kg_m3.get(mineral_type, 2500)) / 1000
-                    
-                    # Get mineral info
-                    mineral_info = MINERAL_INFO.get(mineral_type, {})
-                    
-                    summary['minerals'][mineral_type] = {
-                        'name': mineral_info.get('name', mineral_type),
-                        'detected': True,
-                        'confidence': {
-                            'high': round(pct_15, 2),  # < 15°
-                            'moderate': round(pct_20, 2),  # < 20°
-                            'low': round(pct_25, 2)  # < 25°
-                        },
-                        'abundance': {
-                            'percentage': round(abundance_pct, 2),
-                            'pixels': int(detected_pixels),
-                            'area_km2': round(detected_area_km2, 2)
-                        },
-                        'estimated_quantity': {
-                            'tonnes': round(estimated_tonnes, 0),
-                            'note': 'Rough estimate assuming 1m average depth'
-                        },
-                        'mean_spectral_angle': round(float(np.mean(valid_sam)), 2),
-                        'types': mineral_info.get('types', []),
-                        'applications': mineral_info.get('applications', []),
-                        'economic_value': mineral_info.get('economic_value', ''),
-                        'description': mineral_info.get('description', '')
-                    }
-                else:
-                    summary['minerals'][mineral_type] = {
-                        'name': MINERAL_INFO.get(mineral_type, {}).get('name', mineral_type),
-                        'detected': False
-                    }
-            except Exception as e:
-                print(f"Error analyzing {mineral_type}: {e}")
-                summary['minerals'][mineral_type] = {
-                    'name': MINERAL_INFO.get(mineral_type, {}).get('name', mineral_type),
-                    'detected': False,
-                    'error': str(e)
-                }
-        
-        # Create overall assessment
-        detected_minerals = [m for m, data in summary['minerals'].items() 
-                           if data.get('detected', False)]
-        
-        if detected_minerals:
-            summary['overall_assessment'] = (
-                f"Analysis identified {len(detected_minerals)} mineral type(s): "
-                f"{', '.join([summary['minerals'][m]['name'] for m in detected_minerals])}. "
-                f"Total analyzed area: {summary['image_info']['estimated_area_km2']} km². "
-                "Results are based on spectral analysis and should be validated with ground truth data."
-            )
-        else:
-            summary['overall_assessment'] = (
-                "No significant mineral signatures detected above confidence thresholds. "
-                "This may indicate absence of target minerals or need for different analysis parameters."
-            )
-        
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        summary['error'] = str(e)
-    
-    return summary
+        body = request.get_json(silent=True) if request.data else {}
+        token = body.pop('windowId',None) if isinstance(body,dict) else None
+        if token is not None and token != (scene.metadata or {}).get('window_id'):
+            return jsonify(success=False,message='The loaded region changed. Reload your scene before analyzing.'),409
+        config = configuration(body)
+    except ValueError as exc:
+        return jsonify(success=False,message=str(exc)), 400
+    output = Path(RESULTS_FOLDER) / ('analysis_' + os.urandom(8).hex())
+    with RUN_LOCK:
+        try:
+            output.mkdir()
+            summary = execute(scene,config,output)
+            results = {p.stem:'data:image/png;base64,' + base64.b64encode(p.read_bytes()).decode('ascii')
+                       for p in sorted(output.glob('*.png'))}
+            response = jsonify(success=True,results=results,summary=summary,output_dir=str(output))
+            (output/'summary.json').write_text(json.dumps(summary,allow_nan=False),encoding='utf8')
+            return response
+        except Exception as exc:
+            shutil.rmtree(output,ignore_errors=True)
+            if isinstance(exc,(ValueError,np.linalg.LinAlgError)):
+                return jsonify(success=False,message=str(exc)),422
+            app.logger.exception('Analysis failed')
+            return jsonify(success=False,message='Analysis failed. See Python log for details.'),500
+        finally:
+            plt.close('all')
 
 @app.route('/api/get_rgb_preview', methods=['GET'])
 def get_rgb_preview():
@@ -470,6 +315,8 @@ def generate_rgb_preview(image_data, wavelengths):
         
         # Stretch to 0-1 range
         for band in [r, g, b]:
+            if not (band > 0).any():
+                raise ValueError("No valid visible reflectance")
             p_low, p_high = np.percentile(band[band > 0], [2, 98])
             if p_high > p_low:
                 band[:] = np.clip((band - p_low) / (p_high - p_low), 0, 1)
@@ -533,14 +380,18 @@ def pixel_spectrum():
         row = int(data.get('row', 0))
         col = int(data.get('col', 0))
         rows, cols, _ = demo_analysis.image_data.shape
-        row = max(0, min(rows - 1, row))
-        col = max(0, min(cols - 1, col))
+        if not (0 <= row < rows and 0 <= col < cols):
+            return jsonify(success=False, message="Outside loaded window."), 400
+        if not np.isfinite(demo_analysis.image_data[row, col]).all():
+            return jsonify(success=False, message="No complete spectrum at this pixel."), 422
+        meta = demo_analysis.metadata
+        latitude,longitude = latlon(meta['crs'],meta['transform']*(col+.5,row+.5))
         spectrum = demo_analysis.image_data[row, col, :].tolist()
         return jsonify({
             'success': True,
             'row': row,
             'col': col,
-            'spectrum': spectrum,
+            'spectrum': spectrum, 'latitude':latitude, 'longitude':longitude,
             'wavelengths': demo_analysis.wavelengths.tolist()
         })
     except Exception as e:
@@ -550,11 +401,10 @@ def pixel_spectrum():
 @app.route('/api/precomputed_results', methods=['GET'])
 def precomputed_results():
     """Return pre-computed mineral mapping results from the Ambadungar project."""
-    if not PRECOMPUTED_RESULTS_DIR.exists():
-        return jsonify({'success': False, 'message': 'Pre-computed results not found.'}), 404
-
     result_files = {}
-    png_files = sorted(PRECOMPUTED_RESULTS_DIR.glob('*.png'))
+    png_files = sorted(p for p in PRECOMPUTED_RESULTS_DIR.glob('*.png') if p.is_file())
+    if not png_files:
+        return jsonify(success=False, message='No pre-computed maps found. Add PNG maps to data/mineral_mapping_results and try again.'), 404
     for fp in png_files:
         with open(fp, 'rb') as f:
             img_data = base64.b64encode(f.read()).decode('utf-8')
@@ -598,8 +448,7 @@ def list_scenes():
 def data_status():
     """Report what data is available on disk."""
     spectral_exists  = (Path(DEMO_DATA_DIR) / 'spectral.tif').exists()
-    precomp_exists   = PRECOMPUTED_RESULTS_DIR.exists()
-    precomp_count    = len(list(PRECOMPUTED_RESULTS_DIR.glob('*.png'))) if precomp_exists else 0
+    precomp_count    = sum(p.is_file() for p in PRECOMPUTED_RESULTS_DIR.glob('*.png'))
     l2a_dir = AMBADUNGAR_DATA_DIR / 'dims_op_oc_oc-en_703088011_1' / 'EnMAP_Ambadungar_1' / 'ENMAP.HSI.L2A'
     scene_count = len(list(l2a_dir.glob('*.ZIP'))) if l2a_dir.exists() else 0
 
@@ -607,7 +456,7 @@ def data_status():
         'success': True,
         'ambadungar_data_dir': str(AMBADUNGAR_DATA_DIR),
         'spectral_tif_available': spectral_exists,
-        'precomputed_results_available': precomp_exists,
+        'precomputed_results_available': precomp_count > 0,
         'precomputed_result_count': precomp_count,
         'raw_scene_count': scene_count,
         'demo_data_dir': DEMO_DATA_DIR
@@ -662,4 +511,4 @@ def ree_filter():
 
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=False, host='127.0.0.1', port=5000)

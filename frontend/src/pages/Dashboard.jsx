@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Zap, Satellite, Layers, BarChart3, ArrowRight,
+  Zap, Satellite,  BarChart3, ArrowRight,
   CheckCircle, AlertCircle, MapPin, Globe, Microscope,
   TrendingUp, FileStack, ChevronRight
 } from 'lucide-react';
@@ -16,7 +16,7 @@ const CAPS = [
   { icon: Microscope, label: 'SAM · Matched Filter · PCA' },
   { icon: BarChart3,  label: 'Mineral Abundance Stats' },
   { icon: Globe,      label: 'Geospatial Quantification' },
-  { icon: FileStack,  label: '12 Ambadungar Scenes' },
+  { icon: FileStack,  label: 'EnMAP regions' },
   { icon: TrendingUp, label: 'Export & Download' },
 ];
 
@@ -30,7 +30,7 @@ const HOW = [
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { reset, setSelectedRegion } = useAnalysisStore();
+  const { reset, setSelectedRegion, sceneInfo } = useAnalysisStore();
   const [serverStatus, setServerStatus] = useState('checking');
 
   useEffect(() => {
@@ -52,10 +52,8 @@ export default function Dashboard() {
       <div className="shrink-0 bg-gradient-to-r from-slate-900 via-slate-900 to-brand-950 border-b border-slate-800 px-6 py-4 flex items-center justify-between gap-6">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 flex items-center justify-center shadow-md">
-              <Layers className="w-3.5 h-3.5 text-white" />
-            </div>
-            <h1 className="text-lg font-extrabold text-gradient leading-none">HyperMineral</h1>
+            <img src="/qilablogo.png" alt="QI Lab" className="w-10 h-10 rounded-lg bg-white object-contain" />
+            <h1 className="text-lg font-extrabold text-gradient leading-none">QIHyperX</h1>
             <span className="badge-brand text-[10px] ml-1">Beta</span>
           </div>
           <p className="text-xs text-slate-400 max-w-xl">
@@ -104,7 +102,7 @@ export default function Dashboard() {
 
         {/* ═══ World Map ════════════════════════════════════════════════════ */}
         <div className="flex-1 relative p-3">
-          <WorldMap onRegionSelected={handleRegionSelected} />
+          <WorldMap footprint={sceneInfo?.geo?.footprint} onRegionSelected={handleRegionSelected} />
 
           {/* Map instruction overlay — only shown until user interacts */}
           <MapInstructionHint />
@@ -137,44 +135,10 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Sample dataset */}
-          <div className="p-4 border-b border-slate-800">
-            <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest mb-3">Sample Dataset</p>
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}
-              className="card border-emerald-700/30 bg-emerald-900/10 p-3.5 cursor-pointer hover:border-emerald-600/50 transition-colors group"
-              onClick={() => { reset(); navigate('/workflow'); }}
-            >
-              <div className="flex items-start gap-2.5 mb-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-600/10 border border-emerald-700/30 flex items-center justify-center shrink-0">
-                  <MapPin className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-emerald-300 truncate">Ambadungar, Gujarat</p>
-                  <p className="text-[10px] text-slate-500">India · Carbonatite Complex</p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-emerald-400 transition-colors ml-auto shrink-0" />
-              </div>
-
-              <div className="flex flex-wrap gap-1 mb-2.5">
-                {['Clay', 'Iron Oxide', 'Carbonate'].map(m => (
-                  <span key={m} className="text-[10px] bg-slate-800/60 text-slate-400 border border-slate-700/40 rounded-full px-2 py-0.5">{m}</span>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 text-center">
-                {[['12', 'Scenes'], ['22', 'Maps'], ['244', 'Bands']].map(([v, l]) => (
-                  <div key={l} className="bg-slate-800/40 rounded-lg py-1.5">
-                    <p className="text-sm font-bold text-emerald-300">{v}</p>
-                    <p className="text-[9px] text-slate-500">{l}</p>
-                  </div>
-                ))}
-              </div>
-
-              <button className="w-full mt-2.5 text-xs bg-emerald-700/80 hover:bg-emerald-600 text-white rounded-lg py-1.5 flex items-center justify-center gap-1.5 transition-colors">
-                <Zap className="w-3.5 h-3.5" /> Load & Analyse
-              </button>
-            </motion.div>
+          <div className="p-4 border-b border-slate-800 text-xs text-slate-300 space-y-3">
+            <h3 className="text-amber-300 font-semibold">{sceneInfo?.geo ? 'Gold outline · loaded scene' : 'Map a satellite scene'}</h3>
+            <p className="break-all">{sceneInfo?.name || 'Load an EnMAP scene to see its outline, or draw a region first.'}</p>
+            <p>Draw inside the footprint, then select the matching file. The region must fit within 256 × 256 source pixels.</p>
           </div>
 
           {/* Spectral capabilities */}
@@ -183,7 +147,8 @@ export default function Dashboard() {
             <div className="space-y-2">
               {[
                 { name: 'Spectral Angle Mapper',    abbr: 'SAM',    color: 'text-amber-400',   desc: 'Mineral classification by spectral similarity' },
-                { name: 'Matched Filtering',         abbr: 'MF',     color: 'text-red-400',     desc: 'Sub-pixel abundance detection' },
+                { name: 'Matched Filtering',         abbr: 'MF',     color: 'text-red-400',     desc: 'Target response against background' },
+                { name: 'Minimum Noise Fraction', abbr: 'MNF', color: 'text-teal-400', desc: 'Noise-adjusted components' },
                 { name: 'Principal Component Analysis', abbr: 'PCA', color: 'text-blue-400',    desc: 'Spectral variance decomposition' },
                 { name: 'Absorption Feature Depth',  abbr: 'AFD',    color: 'text-violet-400',  desc: 'Diagnostic wavelength analysis' },
                 { name: 'Spectral Indices',           abbr: 'IDX',    color: 'text-emerald-400', desc: 'Clay · Iron oxide · Carbonate ratios' },

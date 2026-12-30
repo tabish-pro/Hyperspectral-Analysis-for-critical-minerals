@@ -101,7 +101,7 @@ class MineralExplorationAnalysis:
         
         # If values are very large, they might be in DN or scaled reflectance
         # EnMAP L2A data is typically in reflectance units (0-1) or scaled (0-10000)
-        if max_val > 10:
+        if max_val > 10 and not (self.metadata or {}).get('calibration'):
             print("  Note: Values appear to be in DN or scaled units")
             print("  Normalizing to 0-1 range for analysis...")
             # Normalize band by band to preserve spectral shape
@@ -136,7 +136,10 @@ class MineralExplorationAnalysis:
                 print(f"  Updated wavelengths array: {len(self.wavelengths)} bands")
                 # Re-initialize mapper with updated wavelengths
                 if self.mapper is not None:
-                    self.mapper = MineralMapper(self.wavelengths)
+                    widths = self.mapper.fwhm
+                    if widths is not None:
+                        widths = np.asarray(widths)[valid_bands]
+                    self.mapper = MineralMapper(self.wavelengths, widths)
                     print(f"  Re-initialized mineral mapper with {len(self.wavelengths)} bands")
         
         # Check final range
@@ -206,8 +209,7 @@ class MineralExplorationAnalysis:
         library = self.mapper.create_mineral_library()
         
         if mineral_type not in library:
-            print(f"  Warning: {mineral_type} not in library. Using clay instead.")
-            mineral_type = 'clay'
+            raise ValueError(f'No measured sample for {mineral_type}')
         
         reference_spectrum = library[mineral_type]
         
@@ -250,8 +252,7 @@ class MineralExplorationAnalysis:
         library = self.mapper.create_mineral_library()
         
         if mineral_type not in library:
-            print(f"  Warning: {mineral_type} not in library. Using clay instead.")
-            mineral_type = 'clay'
+            raise ValueError(f'No measured sample for {mineral_type}')
         
         target_spectrum = library[mineral_type]
         

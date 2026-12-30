@@ -9,7 +9,7 @@ import useAnalysisStore from '../../store/analysisStore';
 const ACCEPTED_EXTS = '.tif,.tiff,.zip,.he5,.h5,.hdf5,.nc,.img,.hdr';
 const fmt = b => b > 1e9 ? `${(b/1e9).toFixed(1)} GB` : b > 1e6 ? `${(b/1e6).toFixed(1)} MB` : `${(b/1e3).toFixed(0)} KB`;
 
-export default function FileUploadZone() {
+export default function FileUploadZone({ onUploaded }) {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadedFile, setLocalFile] = useState(null);
@@ -27,17 +27,19 @@ export default function FileUploadZone() {
       setLocalFile(info);
       setUploadedFile(info);
       toast.success(`Uploaded ${file.name}`);
+      onUploaded?.(info.filename);
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Upload failed');
     } finally {
       setUploading(false);
     }
-  }, [setUploadedFile]);
+  }, [setUploadedFile, onUploaded]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: { 'application/*': ACCEPTED_EXTS.split(',') },
-    maxFiles: 1,
+    maxFiles: 1, maxSize: 2 * 1024 ** 3,
+    onDropRejected: () => toast.error('Select one supported file up to 2 GB.'),
     disabled: uploading
   });
 
@@ -121,7 +123,7 @@ export default function FileUploadZone() {
       </AnimatePresence>
 
       <p className="text-[10px] text-slate-600 text-center">
-        Accepted formats: {ACCEPTED_EXTS}
+        Only EnMAP ZIP and calibrated GeoTIFF support preview. Other uploads are stored only: {ACCEPTED_EXTS}
       </p>
     </div>
   );

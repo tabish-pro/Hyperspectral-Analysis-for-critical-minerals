@@ -1,7 +1,7 @@
 @echo off
-title HyperMineral - Startup
+title QIHyperX - Startup
 echo ============================================
-echo  HyperMineral - Hyperspectral Analysis Tool
+echo  QIHyperX - Hyperspectral Analysis Tool
 echo ============================================
 echo.
 
@@ -14,9 +14,9 @@ if %errorlevel% neq 0 (
 )
 
 REM --- Check Python ---
-python --version >nul 2>&1
+"%~dp0.venv\Scripts\python.exe" --version >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [ERROR] Python not found. Install from https://python.org
+    echo [ERROR] Run install.bat first.
     pause
     exit /b 1
 )
@@ -35,7 +35,7 @@ if not exist node_modules (
 
 echo [3/4] Starting Python Flask backend (port 5000)...
 cd /d "%~dp0Hyperspectral-Satellite-Image-Application-Critical-Minerals"
-start "Python Flask API" cmd /k "python app.py"
+start "QIHyperX Python API" "%~dp0.venv\Scripts\python.exe" -X utf8 app.py
 
 echo [4/4] Starting Node.js server (port 3001) and React dev server (port 5173)...
 cd /d "%~dp0backend"
@@ -46,15 +46,20 @@ timeout /t 2 >nul
 cd /d "%~dp0frontend"
 start "React Dev Server" cmd /k "npm run dev"
 
-timeout /t 3 >nul
+powershell -NoProfile -Command "foreach ($i in 1..90) { try { $null=Invoke-RestMethod 'http://127.0.0.1:5173/python-api/api/health' -TimeoutSec 2; exit 0 } catch { Start-Sleep 1 } }; exit 1"
+if errorlevel 1 (
+    echo QIHyperX startup timed out. Check the server windows.
+    pause
+    exit /b 1
+)
 
 echo.
 echo ============================================
-echo  App running at: http://localhost:5173
-echo  Node.js API:    http://localhost:3001
-echo  Python API:     http://localhost:5000
+echo  App running at: http://127.0.0.1:5173
+echo  Node.js API:    http://127.0.0.1:3001
+echo  Python API:     http://127.0.0.1:5000
 echo ============================================
 echo.
 echo Opening browser...
-start http://localhost:5173
+start http://127.0.0.1:5173
 pause

@@ -1,6 +1,8 @@
 <div align="center">
 
-# ⛏️ HyperMineral
+# QIHyperX
+
+[Project roadmap and handover](ROADMAP.md) · [USGS reference spectra](data/splib07a/README.md)
 
 ## Hyperspectral Mineral Exploration Platform for Critical Minerals
 
@@ -33,15 +35,15 @@
 | | Feature | Description |
 |---|---------|-------------|
 | 🗺️ | **Interactive World Map** | Leaflet map with geocoder search, custom rectangle/polygon ROI drawing, 3 basemaps, and a pre-configured Ambadungar (Gujarat, India) sample site (12 EnMAP scenes when the external Ambadungar dataset is present at the path configured in `app.py` — the imagery is not bundled with the repository) |
-| 🧭 | **5-Step Guided Workflow** | Select Data → Preview → Configure → Analyze → Results, with locked-step navigation, drag-and-drop upload (up to 2 GB; uploaded files are stored but cannot yet be analyzed), and a Socket.IO-driven progress modal (simulated 10-step progress animation; the actual analysis runs as a single synchronous request) |
+| 🧭 | **5-Step Guided Workflow** | Select Data → Preview → Configure → Analyze → Results. The modal waits for the actual response. |
 | 🛰️ | **EnMAP L2A Pipeline** | 224-band (420–2450 nm, 30 m) surface-reflectance cubes loaded with rasterio; PRISMA & EMIT listed as *coming soon* |
-| 🔬 | **5 Analysis Algorithms** | Spectral Angle Mapper, Matched Filtering, Spectral Indices, Absorption Feature Depth, PCA (an MNF transform is also implemented in the mineral_mapping library but is not exposed in the web-app pipeline) |
-| 📊 | **Rich Results** | Per-mineral coverage/confidence cards, area (km²) & tonnage estimates, Recharts bar + radar charts, and a zoomable lightbox gallery with PNG export |
+| 🔬 | **6 selectable web algorithms** | Spectral Angle Mapper, Matched Filtering, Spectral Indices, Absorption Feature Depth, PCA and optional MNF |
+| 📊 | **Results** | Downloadable PNG gallery, selected methods, SAM match counts, PCA variance and MNF eigenvalues where applicable. |
 | 💎 | **USGS Global REE Explorer** | Clustered world map of thousands of rare-earth deposits, occurrences and showings with filters, a 4-tab statistics sidebar, deposit detail panel and CSV export |
 | ⚡ | **One-Click Launch** | `install.bat` + `start.bat` spin up all three services and open the app in your browser |
 
 > [!NOTE]
-> Mineral detections and tonnage figures are **screening-level estimates** based on a synthetic spectral library and simple assumptions (30 m pixels, 1 m depth). Results always require ground-truth validation before any exploration decision.
+> Spectral similarity is not confirmation of mineral identity, abundance, grade or tonnage. Validate against independent observations.
 
 ---
 
@@ -138,10 +140,10 @@ Open **http://localhost:5173** — the Dashboard's health pill turns *Live* once
 ### 🧭 Using the App
 
 1. **Dashboard (`/`)** — search a location or draw a rectangle/polygon ROI, or click the Ambadungar sample marker.
-2. **Workflow (`/workflow`)** — pick a satellite (EnMAP), then either load the demo spectral cube (`spectral.tif`, 2000×2000-px subset), upload your own data (`.tif/.tiff/.zip/.he5/.h5/.hdf5/.nc/.img/.hdr` — files are stored on the server; running analysis on uploaded files is not yet wired up, only the demo cube can be analyzed), or jump straight to **pre-computed Ambadungar results**. **Note:** the Ambadungar demo cube, 12 EnMAP L2A scenes and pre-computed results are **not** included in the repository; `app.py` reads them from a hardcoded absolute path (`AMBADUNGAR_DATA_DIR` near the top of `app.py`). Edit that constant to point at your own EnMAP data directory, or place an `extracted_enmap_data/spectral.tif` next to `app.py`.
+2. **Workflow** — upload an EnMAP ZIP or calibrated GeoTIFF, or select a product under `data/raw/`. Other formats are storage only. The legacy Ambadungar outputs are not bundled.
 3. **Preview** — true-color RGB composite (R 650 / G 550 / B 450 nm, 2–98 % stretch) with pan/zoom and scene stats.
-4. **Configure** — a settings panel for target minerals (clay / iron oxide / carbonate), SAM threshold (5–30°), subset size (500–4000 px), and PCA / Matched Filtering / Absorption Depth toggles (note: in the current release these settings are UI-only; the backend always runs the full pipeline on all three minerals with a fixed 20° threshold and the 2000×2000 subset).
-5. **Analyze → Results (`/results`)** — a 10-stage progress modal streams a simulated progress animation over WebSocket (the actual analysis runs as a single synchronous request), then per-mineral coverage, confidence tiers, km² and tonnage, charts, and a downloadable map gallery.
+4. **Configure** — select any methods. Choose mineral targets for the first four, SAM cutoff (5–30°) and PCA/MNF components (1–10, capped by data). PCA/MNF need no mineral targets.
+5. **Analyze** — review the selection and start. Results appear at Step 5 and `/results`. Reconfigure to rerun on the same loaded window.
 6. **REE Map (`/ree`)** — explore the global rare-earth database (see below).
 
 ---
@@ -179,19 +181,19 @@ HyperMineral maps alteration minerals from their diagnostic absorption features 
 
 | Technique | How it works |
 |-----------|--------------|
-| **Spectral Angle Mapper (SAM)** | θ = arccos( x·r / (‖x‖‖r‖) ) between L2-normalized pixel and reference spectra — angle-only, so insensitive to illumination/albedo; lower angle = better match. Confidence tiers: **high < 15°**, moderate < 20°, low < 25° |
-| **Matched Filtering (MF)** | Mean-centered, covariance-whitened target detection that maximizes target SNR (1×10⁻⁶ diagonal regularization, dot-product fallback if inversion fails) |
+| **SAM** | Spectral angle against measured references. A match is below the selected threshold (default 15°). |
+| **Matched Filtering** | Background-centered, regularized covariance filter with unit target response. |
 | **Spectral Indices** | Band ratios: clay (2100/2200/2300 nm), iron oxide (900/800 nm), carbonate (2300/2330/2360 nm), OH (2100/2200/2300 nm) |
-| **Absorption Feature Depth** | Linear continuum removal between shoulder wavelengths, normalized depth ≈ abundance; 6 features: clay 2160 & 2320, iron 850 & 900, carbonate 2330, OH 2200 nm |
-| **PCA** | StandardScaler + 5-component PCA with explained-variance reporting |
-| **MNF** *(library only)* | Minimum Noise Fraction from an adjacent-pixel noise estimate (automatic PCA fallback) — implemented in `mineral_mapping.py` but not exposed in the web-app pipeline |
+| **Absorption Feature Depth** | Normalized depression relative to a linear continuum. Both index and depth methods check for distinct bands within 15 nm of required wavelengths. |
+| **PCA** | Standardized bands, explained variance by component. |
+| **MNF** | Optional noise-adjusted transform using adjacent horizontal and vertical valid pairs. No fallback to PCA. |
 
 > [!IMPORTANT]
-> The built-in reference library is **synthetic** (Gaussian absorption features on flat baselines — alunite-like clay at 2160/2320 nm, hematite-like iron oxide at 875 nm, calcite-like carbonate at 2330 nm). For production work, substitute field or laboratory spectra (e.g. USGS Spectral Library) and validate against geological maps and field observations.
+> `data/splib07a/` contains USGS kaolinite, hematite and calcite references. These are individual samples, not complete mineral classes.
 
-**Quantification:** detected pixels → area (30 m EnMAP pixels, 900 m²/px) → rough tonnage assuming 1 m depth with densities of clay 2000, iron oxide 5000 and carbonate 2700 kg/m³.
+**Interpretation:** SAM percentages refer to valid matching pixels, not mineral abundance. PCA and MNF are separate outputs, not automatic preprocessing for the other methods.
 
-**Outputs** (base64 in the API response and saved to disk): `rgb_composite.png`, `spectral_indices.png`, `sam_{clay,iron_oxide,carbonate}.png`, `mf_{clay,iron_oxide,carbonate}.png`, `absorption_depths.png`, `pca_components.png`, `sample_spectra.png`.
+**Outputs** — RGB and sample spectra plus requested maps only. The run directory also contains `summary.json` with settings and metrics.
 
 **Demo dataset:** Ambadungar, Gujarat, India — a carbonatite–fluorite complex — with 12 EnMAP L2A scenes and pre-computed mineral maps. The imagery and results are **not** bundled with the repository; `app.py` reads them from the hardcoded `AMBADUNGAR_DATA_DIR` path near the top of the file, which you must edit to point at your own copy of the data.
 
@@ -206,12 +208,12 @@ HyperMineral maps alteration minerals from their diagnostic absorption features 
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/upload` | Multipart upload (`file` field); note: due to the path in `backend/src/server.js`, files are currently written to a `Hyperspectral-Satellite-Image-Application-Critical-Minerals/uploads/` folder in the repo's **parent** directory, not the repo's Python folder; 2 GB limit; accepts `.tif .tiff .zip .he5 .h5 .hdf5 .nc .img .hdr` |
+| `POST` | `/api/upload` | Multipart `file` field. Stored inside the Python project uploads directory. |
 | `GET` | `/api/uploads` | List uploaded files (name, size, modified) |
 | `DELETE` | `/api/uploads/:filename` | Delete an uploaded file |
 | `GET` | `/api/health` | Health check (`status`, `timestamp`, configured Python API URL) |
 | `ANY` | `/python-api/*` | Reverse proxy to Flask on port 5000 (prefix stripped); 502 if Flask is down |
-| `WS` | `socket.io` | Emit `start_progress_simulation` → receive `analysis_progress` events (10 steps, every 800 ms) |
+| `WS` | `socket.io` | Legacy simulation event; not used by the analysis UI. |
 
 </details>
 
@@ -222,9 +224,9 @@ HyperMineral maps alteration minerals from their diagnostic absorption features 
 |--------|----------|-------------|
 | `GET` | `/api/health` | `{status, data_loaded}` |
 | `GET` | `/api/satellite_types` | EnMAP (listed as 244 bands — hardcoded display metadata; real EnMAP L2A products have 224), PRISMA (238), EMIT (285) — demo supports EnMAP only |
-| `POST` | `/api/load_demo_data` | Load `spectral.tif` (2000×2000 subset) → shape, wavelength range, base64 RGB preview |
+| `POST` | `/api/load_demo_data` | Local calibrated spectral.tif, center window up to 256 × 256 pixels. |
 | `POST` | `/api/crop_region` | Crop the loaded cube by pixel bounds |
-| `POST` | `/api/run_analysis` | Full pipeline: preprocessing, RGB composite, indices, SAM, MF, absorption depths, PCA, sample spectra → base64 PNGs + mineral summary (coverage, confidence, km², tonnage) |
+| `POST` | `/api/run_analysis` | JSON switches `runSam`, `runMf`, `runIndices`, `runAbsorption`, `runPca` (default true), `runMnf` (default false). Optional `minerals`, `samThreshold`, `components`. Use explicit booleans for all six to isolate methods. |
 | `GET` | `/api/get_rgb_preview` | RGB preview of the currently loaded cube |
 | `GET` | `/api/spectral_info` | Wavelength array + band count |
 | `POST` | `/api/pixel_spectrum` | Full spectrum at a given `{row, col}` |
@@ -295,7 +297,7 @@ Hyperspectral-Analysis-for-critical-minerals/
 - **`rasterio` fails to install on Windows** — GDAL is required; use conda: `conda install -c conda-forge gdal rasterio`.
 - **REE map is empty / `ModuleNotFoundError: openpyxl`** — the REE service needs `openpyxl`, which is not in `requirements.txt`; run `pip install openpyxl`. Also note that the REE service reads a hardcoded absolute path (`REE_DB_PATH` at the top of `Hyperspectral-Satellite-Image-Application-Critical-Minerals/ree_data_service.py`); edit that constant to point at your local copy of `Global_REE_occurrence_database.xlsx`.
 - **Port conflicts** — Flask :5000, Node :3001, Vite :5173 must all be free; adjust `PORT` / `PYTHON_API_URL` in `backend/.env` if needed.
-- **Out-of-memory on large scenes** — the app analyzes spatial subsets (default 2000×2000 px, configurable 500–4000 px in the Configure step, or `subset = (slice(0, 2000), slice(0, 2000))` in Python).
+- **Large scenes** — load a scene, choose **Draw region on map**, draw a rectangle or polygon inside the gold outline, then select the matching scene again. Only pixel centers inside the shape are analyzed. The bounding window must fit 256 × 256 source pixels. Without a selection the preview defaults to the center. The run summary retains the CRS, transform and source offsets.
 - **Missing wavelength metadata** — the loader falls back to a default 420–2450 nm linear wavelength grid; supply ENVI `.hdr` files for exact band centers.
 - **Runtime internet access** — basemap tiles (OSM/Carto/Esri), Nominatim geocoding, Google Fonts and the unpkg Leaflet CSS load from external hosts; the map pages need connectivity.
 

@@ -8,6 +8,13 @@ from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 from typing import Tuple, Optional, List, Dict
 import warnings
+from pathlib import Path
+
+USGS_SAMPLES = {
+    'clay': 'Kaolinite_KGa-1_(wxl)_ASDNGb_AREF',
+    'iron_oxide': 'Hematite_HS45.3_ASDFRb_AREF',
+    'carbonate': 'Calcite_WS272_ASDNGa_AREF',
+}
 
 warnings.filterwarnings('ignore')
 
@@ -15,7 +22,7 @@ warnings.filterwarnings('ignore')
 class MineralMapper:
     """Class for mineral mapping using hyperspectral data"""
     
-    def __init__(self, wavelengths: np.ndarray):
+    def __init__(self, wavelengths: np.ndarray, fwhm=None):
         """
         Initialize mineral mapper
         
@@ -26,6 +33,8 @@ class MineralMapper:
         """
         self.wavelengths = np.array(wavelengths)
         self.n_bands = len(wavelengths)
+        self.fwhm = fwhm
+        self._library = None
         
         # Common mineral absorption features (wavelengths in nm)
         self.mineral_features = {
@@ -111,6 +120,7 @@ class MineralMapper:
         # Normalize image spectra if needed
         if normalize:
             norms = np.linalg.norm(image_2d, axis=1, keepdims=True)
+            valid_mask &= norms[:,0] > 0
             norms[norms == 0] = 1  # Avoid division by zero
             image_2d_norm = image_2d / norms
         else:
@@ -181,13 +191,12 @@ class MineralMapper:
         
         # Calculate matched filter
         mf_response = np.full(image_2d.shape[0], np.nan)
-        try:
-            cov_inv = np.linalg.inv(cov)
-            mf_response[valid_mask] = np.dot(image_centered[valid_mask], np.dot(cov_inv, target_centered))
-        except:
-            # Fallback to simpler approach if inversion fails
-            mf_response[valid_mask] = np.dot(image_centered[valid_mask], target_centered)
-        
+        weights = np.linalg.solve(cov,target_centered)
+        norm = float(target_centered @ weights)
+        if not np.isfinite(norm) or norm <= 0:
+            raise ValueError('Reference is indistinguishable from the background.')
+        mf_response[valid_mask] = image_centered[valid_mask] @ (weights/norm)
+
         # Reshape back to image dimensions
         mf_map = mf_response.reshape(rows, cols)
         
@@ -345,7 +354,10 @@ class MineralMapper:
         image_2d_scaled = scaler.fit_transform(image_2d_valid)
         
         # Perform PCA
-        pca = PCA(n_components=min(n_components, bands))
+        if len(image_2d_valid)<2 or not np.any(np.ptp(image_2d_valid, axis=0)):
+            raise ValueError('PCA requires two or more distinct spectra.')
+        n_components = min(n_components, bands, len(image_2d_valid)-1)
+        pca = PCA(n_components=n_components, random_state=0)
         pca_result = pca.fit_transform(image_2d_scaled)
         
         # Reshape back to image
@@ -376,107 +388,56 @@ class MineralMapper:
         eigenvalues : np.ndarray
             Eigenvalues for each component
         """
+        from scipy.linalg import eigh
         rows, cols, bands = image.shape
-        
-        # Reshape to (pixels, bands)
-        image_2d = image.reshape(-1, bands)
-        
-        # Remove NaN values
-        valid_mask = ~np.isnan(image_2d).any(axis=1)
-        image_2d_valid = image_2d[valid_mask]
-        
-        # Estimate noise covariance using spatial differences
-        # Simple approach: use difference between adjacent pixels
-        noise_estimate = np.diff(image_2d_valid, axis=0)
-        noise_cov = np.cov(noise_estimate.T)
-        
-        # Data covariance
-        data_cov = np.cov(image_2d_valid.T)
-        
-        # Add small value for numerical stability
-        noise_cov += np.eye(bands) * 1e-6
-        data_cov += np.eye(bands) * 1e-6
-        
-        # Solve generalized eigenvalue problem
-        # data_cov * v = lambda * noise_cov * v
-        try:
-            eigenvalues, eigenvectors = np.linalg.eig(
-                np.linalg.solve(noise_cov, data_cov)
-            )
-            
-            # Sort by eigenvalues (descending)
-            idx = np.argsort(eigenvalues)[::-1]
-            eigenvalues = eigenvalues[idx]
-            eigenvectors = eigenvectors[:, idx]
-            
-            # Select n_components
-            eigenvectors = eigenvectors[:, :n_components]
-            eigenvalues = eigenvalues[:n_components]
-            
-            # Transform data
-            mnf_result = np.dot(image_2d_valid, eigenvectors)
-            
-            # Reshape back to image
-            mnf_image = np.full((rows * cols, n_components), np.nan)
-            mnf_image[valid_mask] = mnf_result
-            mnf_image = mnf_image.reshape(rows, cols, n_components)
-            
-        except:
-            # Fallback to PCA if MNF fails
-            print("Warning: MNF failed, using PCA instead")
-            mnf_image, eigenvalues = self.principal_component_analysis(image, n_components)
-        
-        return mnf_image, eigenvalues
-    
+        mask = np.isfinite(image).all(axis=2)
+        pixels = image[mask].astype(float)
+        if len(pixels) < 3 or not np.any(np.ptp(pixels,axis=0)):
+            raise ValueError('MNF needs at least three valid pixels with variation.')
+        # Estimate per-pixel noise from real neighbours, never across rows or gaps.
+        pairs = []
+        for axis in (0,1):
+            good = mask[:-1] & mask[1:] if axis == 0 else mask[:,:-1] & mask[:,1:]
+            pairs.append(np.diff(image,axis=axis)[good])
+        diffs = np.concatenate(pairs)
+        if len(diffs) < 2:
+            raise ValueError('MNF needs at least two valid adjacent pixel pairs.')
+        noise = np.atleast_2d(np.cov(diffs,rowvar=False)) / 2
+        covariance = np.atleast_2d(np.cov(pixels,rowvar=False))
+        ridge = max(float(np.trace(covariance))/bands * 1e-6, 1e-12)
+        values, vectors = eigh(covariance, noise + ridge*np.eye(bands))
+        count = min(n_components, bands, len(pixels)-1)
+        result = np.full((rows,cols,count),np.nan)
+        result[mask] = (pixels-pixels.mean(axis=0)) @ vectors[:,::-1][:,:count]
+        return result, values[::-1][:count]
+
     def create_mineral_library(self) -> Dict[str, np.ndarray]:
-        """
-        Create a simple mineral spectral library
-        
-        Returns:
-        --------
-        library : dict
-            Dictionary of mineral names and their reference spectra
-        """
+        """USGS splib07a ASD absolute reflectance. Gaussian approximation when FWHM is known."""
+        if self._library is not None:
+            return self._library
+        root = Path(__file__).resolve().parent.parent / 'data' / 'splib07a'
+        def read(name):
+            return np.loadtxt(root / ('splib07a_' + name + '.txt'), skiprows=1)
+        grid = np.round(read('Wavelengths_ASD_0.35-2.5_microns_2151_ch') * 1000, 3)
+        target = self.wavelengths
+        if not np.isfinite(target).all() or target.min() < grid.min() or target.max() > grid.max():
+            raise ValueError('Wavelengths outside the USGS reference range (350–2500 nm).')
+        response = None
+        if self.fwhm is not None:
+            widths = np.asarray(self.fwhm, dtype=float)
+            if widths.shape != target.shape or not np.all(np.isfinite(widths) & (widths > 0)):
+                raise ValueError('Expected one positive bandwidth per wavelength.')
+            response = np.exp(-4 * np.log(2) * ((grid - target[:, None]) / widths[:, None])**2)
+            if np.any(response.sum(axis=1) == 0):
+                raise ValueError('Reference grid cannot resolve the band.')
+            response /= response.sum(axis=1, keepdims=True)
         library = {}
-        
-        # Create synthetic spectra based on known absorption features
-        n_bands = len(self.wavelengths)
-        
-        # Clay minerals (alunite-like) - create smooth spectrum with absorption features
-        clay_spectrum = np.ones(n_bands) * 0.5  # Base reflectance
-        # Add absorption features
-        for i, wl in enumerate(self.wavelengths):
-            # Absorption at 2160nm
-            if 2100 <= wl <= 2220:
-                depth = 0.3 * np.exp(-((wl - 2160) / 30) ** 2)
-                clay_spectrum[i] -= depth
-            # Absorption at 2320nm
-            if 2280 <= wl <= 2360:
-                depth = 0.2 * np.exp(-((wl - 2320) / 40) ** 2)
-                clay_spectrum[i] -= depth
-        clay_spectrum = np.clip(clay_spectrum, 0.1, 1.0)  # Ensure valid range
-        library['clay'] = clay_spectrum
-        
-        # Iron oxide (hematite-like)
-        iron_spectrum = np.ones(n_bands) * 0.4  # Lower base reflectance for iron
-        # Add absorption features in visible-NIR
-        for i, wl in enumerate(self.wavelengths):
-            if 800 <= wl <= 950:
-                depth = 0.25 * np.exp(-((wl - 875) / 50) ** 2)
-                iron_spectrum[i] -= depth
-        iron_spectrum = np.clip(iron_spectrum, 0.1, 1.0)
-        library['iron_oxide'] = iron_spectrum
-        
-        # Carbonate (calcite-like)
-        carbonate_spectrum = np.ones(n_bands) * 0.6  # Higher base reflectance
-        # Add absorption feature around 2330nm
-        for i, wl in enumerate(self.wavelengths):
-            if 2300 <= wl <= 2360:
-                depth = 0.15 * np.exp(-((wl - 2330) / 30) ** 2)
-                carbonate_spectrum[i] -= depth
-        carbonate_spectrum = np.clip(carbonate_spectrum, 0.2, 1.0)
-        library['carbonate'] = carbonate_spectrum
-        
+        for mineral, sample in USGS_SAMPLES.items():
+            y = read(sample)
+            if y.shape != grid.shape or not np.all(np.isfinite(y) & (y >= 0)):
+                raise ValueError(f'Invalid reference data: {sample}')
+            library[mineral] = response @ y if response is not None else np.interp(target, grid, y)
+        self._library = library
         return library
 
 

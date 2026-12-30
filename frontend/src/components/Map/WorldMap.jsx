@@ -72,13 +72,14 @@ function DrawingHandler({ mode, onUpdate, isDrawing, setIsDrawing }) {
   // Disable/enable map drag while drawing
   useEffect(() => {
     if (mode !== 'none') {
+      map.doubleClickZoom.disable();
       map.dragging.disable();
       map.getContainer().style.cursor = mode === 'select' ? 'crosshair' : 'cell';
     } else {
       map.dragging.enable();
       map.getContainer().style.cursor = '';
     }
-    return () => { map.dragging.enable(); map.getContainer().style.cursor = ''; };
+    return () => { map.doubleClickZoom.enable(); map.dragging.enable(); map.getContainer().style.cursor = ''; };
   }, [mode, map]);
 
   useMapEvents({
@@ -229,7 +230,7 @@ function fmtCoord(v, axis) {
 }
 
 // ── Main WorldMap ─────────────────────────────────────────────────────────────
-export default function WorldMap({ onRegionSelected }) {
+export default function WorldMap({ onRegionSelected, footprint }) {
   const [mode, setMode]           = useState('none');  // 'none' | 'select' | 'draw'
   const [selection, setSelection] = useState(null);    // finalised region
   const [tileKey, setTileKey]     = useState('streets');
@@ -349,7 +350,7 @@ export default function WorldMap({ onRegionSelected }) {
         ].map(({ m, Icon, label, sub }) => (
           <div key={m} className="group relative">
             <button
-              onClick={() => activateMode(m)}
+              aria-label={label} onClick={() => activateMode(m)}
               className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-lg transition-all duration-200
                 ${mode === m
                   ? 'bg-brand-600 text-white ring-2 ring-brand-400 ring-offset-1 ring-offset-slate-900'
@@ -408,7 +409,7 @@ export default function WorldMap({ onRegionSelected }) {
 
       {/* ── Map ────────────────────────────────────────────────────────── */}
       <MapContainer
-        center={[20, 0]} zoom={2}
+        {...(footprint ? { bounds:footprint, boundsOptions:{padding:[55,55],maxZoom:16} } : {center:[20,0],zoom:2})}
         style={{ width: '100%', height: '100%' }}
         zoomControl={false}
         doubleClickZoom={mode === 'draw' ? false : true}
@@ -416,6 +417,7 @@ export default function WorldMap({ onRegionSelected }) {
       >
         <TileLayer key={tileKey} url={tile.url} attribution={tile.attribution} maxZoom={tile.maxZoom} />
 
+        {footprint && <Polygon interactive={false} positions={footprint} pathOptions={{color:'#fbbf24',weight:2,fillOpacity:0.04}} />}
         <DrawingHandler
           mode={mode}
           onUpdate={handleUpdate}
@@ -463,7 +465,7 @@ export default function WorldMap({ onRegionSelected }) {
                     <span key={m} className="text-[10px] bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded-full border border-slate-700">{m}</span>
                   ))}
                 </div>
-                <div className="text-[10px] text-slate-500 mb-2">{loc.scenes} EnMAP scenes available</div>
+                <div className="text-[10px] text-slate-500 mb-2">Example location · check local scene coverage</div>
                 <button onClick={() => selectLocation(loc)}
                   className="w-full text-xs bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg py-1.5 flex items-center justify-center gap-1.5 transition-colors">
                   <Target className="w-3 h-3" /> Select This Region
@@ -512,7 +514,7 @@ export default function WorldMap({ onRegionSelected }) {
                     </p>
                     <p className="text-[10px] text-slate-500">
                       {selection.type === 'rectangle' ? 'Bounding box' : 'Custom polygon'}
-                      {selection.bounds && ` · ~${calcArea(selection.bounds)} km²`}
+                      {selection.bounds && ` · bounding box ~${calcArea(selection.bounds)} km²`}
                     </p>
                   </div>
                 </div>
@@ -536,30 +538,7 @@ export default function WorldMap({ onRegionSelected }) {
                 </div>
               )}
 
-              {/* Ambadungar data coverage check */}
-              {(() => {
-                const match = selection.bounds && SAMPLE_LOCATIONS.find(l => {
-                  const [[s,w],[n,e]] = l.bounds;
-                  const [[ss,sw],[sn,se]] = selection.bounds;
-                  return !(sn < s || ss > n || se < w || sw > e);
-                });
-                return match ? (
-                  <div className="flex items-center gap-2 mb-3 bg-emerald-900/30 border border-emerald-700/40 rounded-lg px-3 py-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <p className="text-[11px] text-emerald-300">
-                      Overlaps <strong>{match.name}</strong> — {match.scenes} EnMAP scenes ready
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 mb-3 bg-amber-900/20 border border-amber-700/30 rounded-lg px-3 py-2">
-                    <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <p className="text-[11px] text-amber-300">
-                      No local data for this region. Upload your own EnMAP file.
-                    </p>
-                  </div>
-                );
-              })()}
-
+              <p className="text-xs text-slate-300 mb-3">Coverage is checked against the source raster when you select a scene.</p>
               <button
                 onClick={() => onRegionSelected && onRegionSelected(selection)}
                 className="w-full btn-primary justify-center py-2.5 text-sm"

@@ -4,18 +4,20 @@ const pythonApi = axios.create({ baseURL: '/python-api' });
 const nodeApi   = axios.create({ baseURL: '/api' });
 
 // ── Python Flask API wrappers ──────────────────────────────────────────────────
-export const loadDemoData = (satelliteType, bounds) =>
-  pythonApi.post('/api/load_demo_data', { satellite_type: satelliteType, bounds });
+export const loadDemoData = (satelliteType, region) =>
+  pythonApi.post('/api/load_demo_data', { satellite_type: satelliteType, region });
 
 export const cropRegion = cropBounds =>
   pythonApi.post('/api/crop_region', { crop_bounds: cropBounds });
 
-export const runAnalysis = () =>
-  pythonApi.post('/api/run_analysis');
+export const runAnalysis = config =>
+  pythonApi.post('/api/run_analysis', config);
 
 export const getRgbPreview = () =>
   pythonApi.get('/api/get_rgb_preview');
 
+export const localScenes = () => pythonApi.get('/api/enmap/scenes');
+export const loadScene = (id, region) => pythonApi.post('/api/enmap/load', { id, region });
 export const getSatelliteTypes     = () => pythonApi.get('/api/satellite_types');
 export const getPrecomputedResults = () => pythonApi.get('/api/precomputed_results');
 export const listScenes            = () => pythonApi.get('/api/list_scenes');

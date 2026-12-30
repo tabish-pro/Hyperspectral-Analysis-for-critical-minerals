@@ -1,0 +1,3 @@
+# QIHyperX reference spectra
+
+Source: [USGS Spectral Library Version 7](https://www.sciencebase.gov/catalog/item/586e8c88e4b0f5ce109fccae), ASCIIdata_splib07a.zip. Retain these original ASCII files with the project. The ASD wavelength file is in micrometres; the mapper converts to nanometres. Three ChapterM_Minerals AREF records: kaolinite KGa-1 (wxl), hematite HS45.3 and calcite WS272. These are individual sample spectra, not universal mineral classes. The mapper uses Gaussian response weighting for XML bandwidths or center interpolation for tagged TIFFs. Neither is a substitute for validation on a real scene. No synthetic fallback.

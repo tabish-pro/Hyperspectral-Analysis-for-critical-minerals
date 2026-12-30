@@ -1,12 +1,11 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { Sliders, Info } from 'lucide-react';
+import { methods } from '../../analysisMethods';
 import useAnalysisStore from '../../store/analysisStore';
 
 const MINERAL_OPTIONS = [
-  { id: 'clay',      label: 'Clay Minerals',   color: 'amber',  desc: 'Kaolinite, Montmorillonite, Illite' },
-  { id: 'iron_oxide',label: 'Iron Oxides',     color: 'red',    desc: 'Hematite, Goethite, Magnetite'     },
-  { id: 'carbonate', label: 'Carbonates',      color: 'blue',   desc: 'Calcite, Dolomite, Aragonite'       }
+  { id: 'clay',      label: 'Clay Minerals',   color: 'amber',  desc: 'USGS kaolinite KGa-1' },
+  { id: 'iron_oxide',label: 'Iron Oxides',     color: 'red',    desc: 'USGS hematite HS45.3'     },
+  { id: 'carbonate', label: 'Carbonates',      color: 'blue',   desc: 'USGS calcite WS272'       }
 ];
 
 const colorClass = {
@@ -17,7 +16,7 @@ const colorClass = {
 
 export default function AnalysisConfig() {
   const { analysisConfig, setConfig } = useAnalysisStore();
-  const { minerals, samThreshold, subsetSize, runPca, runMf, runAbsorption } = analysisConfig;
+  const { minerals, samThreshold, components } = analysisConfig;
 
   const toggleMineral = id => setConfig({
     minerals: minerals.includes(id) ? minerals.filter(m => m !== id) : [...minerals, id]
@@ -34,7 +33,7 @@ export default function AnalysisConfig() {
             const c = colorClass[color];
             return (
               <button
-                key={id}
+                key={id} aria-pressed={selected}
                 onClick={() => toggleMineral(id)}
                 className={`w-full text-left rounded-lg border p-3 transition-all duration-150
                   ${selected ? `${c.bg} ${c.border} ring-1 ${c.ring}` : 'bg-slate-800/40 border-slate-700/50 hover:border-slate-600'}`}
@@ -55,8 +54,7 @@ export default function AnalysisConfig() {
         </div>
       </div>
 
-      {/* SAM Threshold */}
-      <div>
+      {analysisConfig.runSam && <div>
         <div className="flex items-center justify-between mb-1.5">
           <label className="label mb-0">SAM Threshold</label>
           <span className="text-xs font-mono text-brand-400">{samThreshold}°</span>
@@ -74,40 +72,21 @@ export default function AnalysisConfig() {
           <span>5° (strict)</span>
           <span>30° (relaxed)</span>
         </div>
-      </div>
-
-      {/* Subset size */}
+      </div>}
+      {(analysisConfig.runPca || analysisConfig.runMnf) && (
+        <label className="block text-sm text-slate-300">PCA / MNF components per method
+          <select className="ml-3 bg-slate-800 rounded px-3 py-1" value={components} onChange={e => setConfig({components: Number(e.target.value)})}>
+            {Array.from({length:10},(_,i) => <option key={i} value={i+1}>{i+1}</option>)}
+          </select>
+          <span className="block text-xs text-slate-400 mt-1">Limited by available bands and valid pixels. Uses the loaded window.</span>
+        </label>
+      )}
       <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <label className="label mb-0">Max Subset Size</label>
-          <span className="text-xs font-mono text-brand-400">{subsetSize}px</span>
-        </div>
-        <input
-          type="range"
-          min={500}
-          max={4000}
-          step={500}
-          value={subsetSize}
-          onChange={e => setConfig({ subsetSize: +e.target.value })}
-          className="w-full accent-brand-500 cursor-pointer"
-        />
-        <div className="flex justify-between text-[10px] text-slate-600 mt-0.5">
-          <span>500 (fast)</span>
-          <span>4000 (full)</span>
-        </div>
-      </div>
-
-      {/* Optional analyses */}
-      <div>
-        <label className="label">Optional Analyses</label>
+        <h3 className="label">Analysis methods</h3>
         <div className="space-y-2">
-          {[
-            { key: 'runPca',        label: 'Principal Component Analysis (PCA)',   desc: 'Reduce dimensionality' },
-            { key: 'runMf',         label: 'Matched Filtering',                    desc: 'Detect sub-pixel minerals' },
-            { key: 'runAbsorption', label: 'Absorption Feature Depths',            desc: 'Extract diagnostic features' }
-          ].map(({ key, label, desc }) => (
+          {methods.map(({ key, label, desc }) => (
             <button
-              key={key}
+              key={key} aria-pressed={analysisConfig[key]}
               onClick={() => setConfig({ [key]: !analysisConfig[key] })}
               className={`w-full text-left rounded-lg border p-3 transition-all duration-150 flex items-center gap-3
                 ${analysisConfig[key]

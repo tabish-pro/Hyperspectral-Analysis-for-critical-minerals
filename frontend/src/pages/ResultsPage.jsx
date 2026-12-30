@@ -1,4 +1,5 @@
 import React from 'react';
+import { methods } from '../analysisMethods';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { BarChart3, Download, RefreshCw, ArrowRight, Map, FileText, TrendingUp, Info } from 'lucide-react';
@@ -68,9 +69,9 @@ export default function ResultsPage() {
             <div className="grid grid-cols-2 gap-2">
               {[
                 { label: 'Dimensions',   value: imgInfo.dimensions ?? '–' },
-                { label: 'Area (km²)',   value: imgInfo.estimated_area_km2?.toFixed(1) ?? '–' },
+                { label: 'Area (km²)',   value: imgInfo.estimated_area_km2?.toPrecision(4) ?? '–' },
                 { label: 'Pixels',       value: imgInfo.total_pixels?.toLocaleString() ?? '–' },
-                { label: 'Pixel Size',   value: `${imgInfo.pixel_size_m ?? 30} m` }
+                { label: 'Pixel Size',   value: imgInfo.pixel_size_m ? `${imgInfo.pixel_size_m} m` : '–' }
               ].map(({ label, value }) => (
                 <div key={label} className="stat-card">
                   <span className="stat-label">{label}</span>
@@ -80,6 +81,7 @@ export default function ResultsPage() {
             </div>
           </div>
 
+          {analysisSummary?.geo && <p className="text-xs text-slate-400 break-all">{analysisSummary.geo.scene} · {analysisSummary.geo.type} · {analysisSummary.geo.crs} · row {analysisSummary.geo.row}, column {analysisSummary.geo.col}</p>}
           {/* Overall assessment */}
           {analysisSummary?.overall_assessment && (
             <div className="card p-4 bg-brand-900/20 border-brand-700/30">
@@ -90,7 +92,19 @@ export default function ResultsPage() {
             </div>
           )}
 
-          {/* Mineral cards */}
+          {analysisSummary?.algorithms ? (
+            <div className="space-y-3 text-xs text-slate-300">
+              <h3 className="label">Completed methods</h3>
+              {methods.filter(m => analysisSummary.algorithms.includes(m.key)).map(m => <p key={m.key}>{m.label}</p>)}
+              {analysisSummary.sam_matches && <section className="card p-3 space-y-2">
+                <h4>SAM matches below {analysisSummary.config.samThreshold}°</h4>
+                {Object.entries(analysisSummary.sam_matches).map(([key,v]) => <p key={key}>{key.replace('_',' ')}: {v.pixels} / {v.valid} valid pixels ({v.percentage}%)</p>)}
+              </section>}
+              {analysisSummary.pca_variance_ratio && <p>PCA variance: {analysisSummary.pca_variance_ratio.map(v => (v*100).toFixed(1)+'%').join(' · ')}</p>}
+              {analysisSummary.mnf_eigenvalues && <p>MNF eigenvalues: {analysisSummary.mnf_eigenvalues.map(v => v.toPrecision(3)).join(' · ')}</p>}
+            </div>
+          ) : <>
+
           <div>
             <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">Detected Minerals</h3>
             <div className="space-y-3">
@@ -107,6 +121,7 @@ export default function ResultsPage() {
               <MineralAbundanceChart summary={analysisSummary} />
             </div>
           </div>
+          </>}
         </div>
 
         {/* RIGHT (2 cols): Image gallery */}

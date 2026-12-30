@@ -14,6 +14,7 @@ const LABEL_MAP = {
   mf_carbonate:       'Matched Filter – Carbonate',
   absorption_depths:  'Absorption Feature Depths',
   pca_components:     'PCA Components',
+  mnf_components:     'Minimum Noise Fraction (MNF)',
   sample_spectra:     'Sample Spectra'
 };
 

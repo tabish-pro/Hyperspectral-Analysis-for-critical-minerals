@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Layers, Github, Info, Satellite } from 'lucide-react';
+import {  Github, Info, Satellite } from 'lucide-react';
 import useAnalysisStore from '../../store/analysisStore';
 
 const NAV = [
@@ -20,10 +20,8 @@ export default function Header() {
     <header className="h-14 shrink-0 bg-slate-900/95 border-b border-slate-800 backdrop-blur-sm flex items-center px-4 gap-4 z-50">
       {/* Logo */}
       <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-violet-500 flex items-center justify-center shadow-lg shadow-brand-900/50 group-hover:shadow-brand-700/50 transition-shadow">
-          <Layers className="w-4 h-4 text-white" />
-        </div>
-        <span className="font-bold text-sm tracking-tight text-gradient">HyperMineral</span>
+        <img src="/qilablogo.png" alt="QI Lab" className="w-10 h-10 rounded-lg bg-white object-contain" />
+        <span className="font-bold text-sm tracking-tight text-gradient">QIHyperX</span>
       </Link>
 
       <div className="w-px h-5 bg-slate-700 shrink-0" />

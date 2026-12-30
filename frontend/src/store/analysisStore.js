@@ -15,8 +15,8 @@ const useAnalysisStore = create((set, get) => ({
   nBands: null,
   rgbPreview: null,
 
-  setDataLoaded: ({ imageShape, wavelengthRange, nBands, rgbPreview }) =>
-    set({ dataLoaded: true, imageShape, wavelengthRange, nBands, rgbPreview }),
+  setDataLoaded: ({ imageShape, wavelengthRange, nBands, rgbPreview, sceneInfo = null }) =>
+    set({ dataLoaded: true, imageShape, wavelengthRange, nBands, rgbPreview, sceneInfo, analysisComplete: false, analysisResults: null, analysisSummary: null }),
 
   uploadedFile: null,
   setUploadedFile: f => set({ uploadedFile: f }),
@@ -39,12 +39,15 @@ const useAnalysisStore = create((set, get) => ({
   analysisConfig: {
     minerals: ['clay', 'iron_oxide', 'carbonate'],
     samThreshold: 15,
-    subsetSize: 2000,
+    components: 5,
+    runSam: true,
+    runIndices: true,
+    runMnf: false,
     runPca: true,
     runMf: true,
     runAbsorption: true
   },
-  setConfig: patch => set(s => ({ analysisConfig: { ...s.analysisConfig, ...patch } })),
+  setConfig: patch => set(s => ({ analysisComplete: false, analysisResults: null, analysisSummary: null, analysisConfig: { ...s.analysisConfig, ...patch } })),
 
   // ── Selected map region (set from Dashboard WorldMap) ────────────────────────
   selectedRegion: null,

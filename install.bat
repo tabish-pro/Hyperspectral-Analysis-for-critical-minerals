@@ -1,13 +1,14 @@
 @echo off
-title HyperMineral - Installation
+title QIHyperX - Installation
 echo ============================================
-echo  HyperMineral - Install Dependencies
+echo  QIHyperX - Install Dependencies
 echo ============================================
 echo.
 
 echo [1/3] Installing Python dependencies...
 cd /d "%~dp0Hyperspectral-Satellite-Image-Application-Critical-Minerals"
-pip install -r requirements.txt
+uv venv --allow-existing --python 3.11 "%~dp0.venv" || exit /b 1
+uv pip install --python "%~dp0.venv\Scripts\python.exe" -r requirements.txt "numpy<2.3" "pandas<3"
 if %errorlevel% neq 0 (
     echo [WARNING] Some Python packages may have failed. Check above.
 )

@@ -11,13 +11,7 @@ from collections import Counter
 import functools
 
 # ── Path to the USGS REE database ─────────────────────────────────────────────
-REE_DB_PATH = Path(
-    r"C:\Users\oshih\OneDrive - nagaokaut.ac.jp\Nakayama Lab"
-    r"\Cambridge University\Cambrige work\Hyperspectral"
-    r"\REE database\USGS\Data"
-    r"\Global_REE_occurrence_database_excel"
-    r"\Global_REE_occurrence_database.xlsx"
-)
+REE_DB_PATH = Path(__file__).resolve().parent.parent / 'data' / 'Global_REE_occurrence_database.xlsx'
 
 # Status → colour mapping (hex)
 STATUS_COLORS = {

@@ -25,9 +25,9 @@ export default function AboutPage() {
 
         {/* Header */}
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-          <h1 className="text-2xl font-bold text-gradient mb-2">About HyperMineral</h1>
+          <h1 className="text-2xl font-bold text-gradient mb-2">About QIHyperX</h1>
           <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
-            HyperMineral is an open-source platform for hyperspectral satellite data analysis focused
+            QIHyperX is an open-source platform for hyperspectral satellite data analysis focused
             on critical mineral exploration. It wraps a Python spectral analysis engine (originally a
             Flask app) with a modern Node.js + React interface.
           </p>

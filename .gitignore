@@ -29,3 +29,16 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+
+# Private settings, raw imagery and local analysis output
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+.hermes/
+/data/*
+!/data/splib07a/
+!/data/Global_REE_occurrence_database.xlsx
+*.log
+.pytest_cache/

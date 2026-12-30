@@ -170,7 +170,7 @@ class HyperspectralVisualizer:
         fig, ax = plt.subplots(figsize=(12, 10))
         
         # Handle NaN values
-        map_clean = np.nan_to_num(mineral_map, nan=0)
+        map_clean = mineral_map
         
         # Set default colormap
         if cmap is None:
@@ -258,13 +258,13 @@ class HyperspectralVisualizer:
         nrows = int(np.ceil(n_maps / ncols))
         
         fig, axes = plt.subplots(nrows, ncols, figsize=(5*ncols, 5*nrows))
-        axes = axes.flatten() if n_maps > 1 else [axes]
+        axes = np.atleast_1d(axes).ravel()
         
         for idx, (name, map_data) in enumerate(maps.items()):
             ax = axes[idx]
             
             title = titles[name] if titles and name in titles else name
-            map_clean = np.nan_to_num(map_data, nan=0)
+            map_clean = map_data
             
             vmin = np.nanpercentile(map_clean, 2)
             vmax = np.nanpercentile(map_clean, 98)

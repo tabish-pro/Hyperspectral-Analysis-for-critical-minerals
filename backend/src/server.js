@@ -16,16 +16,16 @@ const io = new Server(server, {
   cors: { origin: '*', methods: ['GET', 'POST'] }
 });
 
-const PYTHON_API = process.env.PYTHON_API_URL || 'http://localhost:5000';
+const PYTHON_API = process.env.PYTHON_API_URL || 'http://127.0.0.1:5000';
 const PORT = process.env.PORT || 3001;
-const PYTHON_BACKEND_DIR = path.join(__dirname, '../../../Hyperspectral-Satellite-Image-Application-Critical-Minerals');
+const PYTHON_BACKEND_DIR = path.join(__dirname, '../../Hyperspectral-Satellite-Image-Application-Critical-Minerals');
 const UPLOAD_DIR = path.join(PYTHON_BACKEND_DIR, 'uploads');
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 app.use(cors({ origin: '*' }));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use('/api', express.json({ limit: '50mb' }));
+app.use('/api', express.urlencoded({ extended: true, limit: '50mb' }));
 
 // ── File Upload ───────────────────────────────────────────────────────────────
 const storage = multer.diskStorage({
@@ -67,6 +67,7 @@ app.get('/api/uploads', (_req, res) => {
 });
 
 app.delete('/api/uploads/:filename', (req, res) => {
+  if (path.basename(req.params.filename) !== req.params.filename) return res.sendStatus(400);
   const filePath = path.join(UPLOAD_DIR, req.params.filename);
   try {
     fs.unlinkSync(filePath);
@@ -133,7 +134,7 @@ if (fs.existsSync(DIST)) {
   app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
 }
 
-server.listen(PORT, () => {
+server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n🚀 Node.js server ready → http://localhost:${PORT}`);
   console.log(`🐍 Proxying Python API  → ${PYTHON_API}\n`);
 });
