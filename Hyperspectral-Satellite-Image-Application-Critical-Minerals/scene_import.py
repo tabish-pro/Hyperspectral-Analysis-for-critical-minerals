@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 import numpy as np
 import rasterio
 from regions import source_window
+from quality import associated,screen
 
 TIFF = ('.tif', '.tiff')
 XML_LIMIT = 16 * 1024**2
@@ -31,7 +32,7 @@ def catalogue(roots):
 
 
 def metadata_name(name):
-    return re.sub(r'-SPECTRAL_IMAGE$', '', str(Path(name).with_suffix('')), flags=re.I).lower() + '-metadata.xml'
+    return re.sub(r'-SPECTRAL_IMAGE(?:_COG)?$', '', str(Path(name).with_suffix('')), flags=re.I).lower() + '-metadata.xml'
 
 
 @contextmanager
@@ -40,11 +41,11 @@ def product(path):
         xml = next((p for p in path.parent.iterdir() if p.name.lower() == metadata_name(path.name)), None)
         if xml and (xml.is_symlink() or xml.stat().st_size > XML_LIMIT):
             raise ValueError('Invalid metadata file.')
-        yield path, xml.read_bytes() if xml else None, path.name
+        yield path, xml.read_bytes() if xml else None, path.name, associated(path.name,path.parent.iterdir())
         return
     with zipfile.ZipFile(path) as z, tempfile.TemporaryDirectory() as tmp:
         rasters = [m for m in z.infolist() if m.filename.lower().endswith(TIFF)]
-        cubes = [m for m in rasters if Path(m.filename).stem.upper().endswith('-SPECTRAL_IMAGE')] or rasters
+        cubes = [m for m in rasters if Path(m.filename).stem.upper().removesuffix('_COG').endswith('-SPECTRAL_IMAGE')] or rasters
         if len(cubes) != 1:
             raise ValueError('Select a single L2A product ZIP containing one spectral GeoTIFF.')
         cube = cubes[0]
@@ -57,7 +58,7 @@ def product(path):
         dst = Path(tmp) / 'cube.tif'
         with z.open(cube) as src, dst.open('wb') as out:
             shutil.copyfileobj(src, out, 1024**2)
-        yield dst, z.read(xml[0]) if xml else None, Path(cube.filename).name
+        yield dst, z.read(xml[0]) if xml else None, Path(cube.filename).name, associated(cube.filename,rasters,z,tmp)
 
 
 def calibration(src, xml):
@@ -96,11 +97,10 @@ def calibration(src, xml):
 
 
 def load_scene(path, region=None):
-    with product(path) as (tif, xml, name), rasterio.open(tif, driver='GTiff') as src:
+    with product(path) as (tif, xml, name, files), rasterio.open(tif, driver='GTiff') as src:
         if not src.crs or src.transform.is_identity or not 4 <= src.count <= 300:
             raise ValueError('Expected a georeferenced hyperspectral GeoTIFF, not a quicklook or mask.')
         centers, widths, gains, offsets = calibration(src, xml)
-        order = np.argsort(centers)
         window, inside, geo = source_window(src, region)
         w,h = int(window.width),int(window.height)
         a = src.read(window=window, masked=True, out_dtype='float32').filled(np.nan)
@@ -108,9 +108,10 @@ def load_scene(path, region=None):
         a *= gains[:, None, None]
         a += offsets[:, None, None]
         a[~np.isfinite(a)] = np.nan
-        if not np.isfinite(a).all(axis=0).any():
-            raise ValueError('No complete pixel spectra in the selected window.')
-        meta = dict(geo=geo, width=w, height=h, count=src.count, transform=src.window_transform(window),
+        quality,masks,keep = screen(src,window,inside,a,centers,files)
+        order = np.argsort(centers)
+        order = order[keep[order]]
+        meta = dict(quality=quality, masks=masks, geo=geo, width=w, height=h, count=len(order), transform=src.window_transform(window),
                     crs=src.crs, dtype='float32', wavelengths=centers[order].tolist(),
                     fwhm=widths[order].tolist() if widths is not None else None,
                     scene=name, source_shape=[src.height, src.width],

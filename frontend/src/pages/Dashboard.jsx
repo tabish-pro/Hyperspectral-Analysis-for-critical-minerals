@@ -10,16 +10,6 @@ import { healthCheck } from '../api/client';
 import useAnalysisStore from '../store/analysisStore';
 import WorldMap from '../components/Map/WorldMap';
 
-// ── Capability pills shown under the hero ────────────────────────────────────
-const CAPS = [
-  { icon: Satellite, label: 'EnMAP · PRISMA · EMIT' },
-  { icon: Microscope, label: 'SAM · Matched Filter · PCA' },
-  { icon: BarChart3,  label: 'Mineral Abundance Stats' },
-  { icon: Globe,      label: 'Geospatial Quantification' },
-  { icon: FileStack,  label: 'EnMAP regions' },
-  { icon: TrendingUp, label: 'Export & Download' },
-];
-
 // ── Compact how-it-works steps ───────────────────────────────────────────────
 const HOW = [
   { n: '01', title: 'Pick a Location', body: 'Search anywhere on the map or click a pre-loaded sample site.' },
@@ -48,30 +38,10 @@ export default function Dashboard() {
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
 
-      {/* ── Top hero strip ─────────────────────────────────────────────── */}
-      <div className="shrink-0 bg-gradient-to-r from-slate-900 via-slate-900 to-brand-950 border-b border-slate-800 px-6 py-4 flex items-center justify-between gap-6">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <img src="/qilablogo.png" alt="QI Lab" className="w-10 h-10 rounded-lg bg-white object-contain" />
-            <h1 className="text-lg font-extrabold text-gradient leading-none">QIHyperX</h1>
-            <span className="badge-brand text-[10px] ml-1">Beta</span>
-          </div>
-          <p className="text-xs text-slate-400 max-w-xl">
-            AI-powered hyperspectral satellite analysis for critical mineral exploration.
-            Search a location, draw your region, and discover what's beneath the surface.
-          </p>
+      <div className="qi-dashboard-bar">
+        <div><h1>Exploration map</h1>
+          <p>Draw a region or load an EnMAP scene to begin.</p>
         </div>
-
-        {/* Capability pills */}
-        <div className="hidden xl:flex flex-wrap gap-1.5 justify-end max-w-xs">
-          {CAPS.map(({ icon: Icon, label }) => (
-            <div key={label} className="flex items-center gap-1 bg-slate-800/60 border border-slate-700/40 rounded-full px-2 py-0.5">
-              <Icon className="w-3 h-3 text-brand-400" />
-              <span className="text-[10px] text-slate-400">{label}</span>
-            </div>
-          ))}
-        </div>
-
         {/* Server status + CTA */}
         <div className="flex items-center gap-2 shrink-0">
           <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium
@@ -109,7 +79,7 @@ export default function Dashboard() {
         </div>
 
         {/* ═══ Right sidebar ════════════════════════════════════════════════ */}
-        <div className="w-72 shrink-0 border-l border-slate-800 overflow-y-auto flex flex-col">
+        <div className="hidden lg:flex w-72 shrink-0 border-l border-slate-800 overflow-y-auto flex-col">
 
           {/* How it works */}
           <div className="p-4 border-b border-slate-800">

@@ -1,4 +1,5 @@
 import React from 'react';
+import QualityPanel from '../components/Analysis/QualityPanel';
 import { methods } from '../analysisMethods';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -81,6 +82,7 @@ export default function ResultsPage() {
             </div>
           </div>
 
+          <QualityPanel quality={analysisSummary?.quality} />
           {analysisSummary?.geo && <p className="text-xs text-slate-400 break-all">{analysisSummary.geo.scene} · {analysisSummary.geo.type} · {analysisSummary.geo.crs} · row {analysisSummary.geo.row}, column {analysisSummary.geo.col}</p>}
           {/* Overall assessment */}
           {analysisSummary?.overall_assessment && (

@@ -21,6 +21,10 @@ export default function App() {
           <Route path="*"          element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <footer className="qi-footer">
+        <span><strong>QI Lab</strong><span className="hidden sm:inline"> &nbsp; / &nbsp; Hyperspectral mineral exploration</span></span>
+        <span>QIHyperX &nbsp; · &nbsp; Research edition</span>
+      </footer>
     </div>
   );
 }

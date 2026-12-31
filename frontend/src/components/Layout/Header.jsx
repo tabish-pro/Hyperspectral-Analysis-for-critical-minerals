@@ -1,13 +1,13 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {  Github, Info, Satellite } from 'lucide-react';
+import { Github } from 'lucide-react';
 import useAnalysisStore from '../../store/analysisStore';
 
 const NAV = [
   { to: '/',         label: 'Dashboard'  },
   { to: '/workflow', label: 'Workflow'   },
   { to: '/results',  label: 'Results'    },
-  { to: '/ree',      label: 'REE Map', highlight: true },
+  { to: '/ree',      label: 'REE Map'   },
   { to: '/about',    label: 'About'      }
 ];
 
@@ -17,28 +17,22 @@ export default function Header() {
   const satelliteType = useAnalysisStore(s => s.satelliteType);
 
   return (
-    <header className="h-14 shrink-0 bg-slate-900/95 border-b border-slate-800 backdrop-blur-sm flex items-center px-4 gap-4 z-50">
+    <header className="qi-header">
       {/* Logo */}
       <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
         <img src="/qilablogo.png" alt="QI Lab" className="w-10 h-10 rounded-lg bg-white object-contain" />
-        <span className="font-bold text-sm tracking-tight text-gradient">QIHyperX</span>
+        <span className="qi-name">QIHyperX</span>
       </Link>
 
       <div className="w-px h-5 bg-slate-700 shrink-0" />
 
       {/* Nav links */}
-      <nav className="flex items-center gap-1">
-        {NAV.map(({ to, label, highlight }) => (
+      <nav aria-label="Main navigation">
+        {NAV.map(({ to, label }) => (
           <Link
             key={to}
             to={to}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              pathname === to
-                ? 'bg-brand-600/20 text-brand-300'
-                : highlight
-                ? 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-900/20 ring-1 ring-emerald-700/40'
-                : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
-            }`}
+            aria-current={pathname === to ? 'page' : undefined}
           >
             {label}
           </Link>
@@ -49,7 +43,7 @@ export default function Header() {
 
       {/* Status pills */}
       {dataLoaded && (
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-900/30 border border-emerald-700/40">
+        <div className="qi-loaded">
           <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
           <span className="text-xs text-emerald-300 font-medium uppercase tracking-wider">
             {satelliteType.toUpperCase()} Loaded
@@ -59,10 +53,10 @@ export default function Header() {
 
       {/* GitHub */}
       <a
-        href="https://github.com/oshadhiherath1994/Hyperspectral-Analysis-for-critical-minerals"
+        href="https://github.com/tabish-pro/Hyperspectral-Analysis-for-critical-minerals"
         target="_blank"
         rel="noreferrer"
-        className="btn-ghost p-2 rounded-lg"
+        className="qi-github"
         title="View on GitHub"
       >
         <Github className="w-4 h-4" />

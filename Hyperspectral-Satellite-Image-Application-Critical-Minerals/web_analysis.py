@@ -50,7 +50,7 @@ def execute(scene, c, directory):
     if transform and crs and crs.is_projected and crs.linear_units in ('metre','meter'):
         area = abs(transform.determinant)
         info.update(estimated_area_km2=pixels*area/1e6, pixel_size_m=round(area**.5,2))
-    summary = dict(geo=geo,image_info=info, config=c, algorithms=[k for k in FLAGS if c[k]],
+    summary = dict(quality=(a.metadata or {}).get('quality'),geo=geo,image_info=info, config=c, algorithms=[k for k in FLAGS if c[k]],
                    overall_assessment='Exploratory spectral outputs. Similarity is not mineral abundance, grade or reserves.')
     if c['runSam'] or c['runMf']:
         mapper.create_mineral_library()

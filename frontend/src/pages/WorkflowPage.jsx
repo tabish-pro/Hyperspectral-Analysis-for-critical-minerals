@@ -11,6 +11,7 @@ import AnalysisConfig from '../components/Analysis/AnalysisConfig';
 import ResultsPage from './ResultsPage';
 import { selectedMethods, configError } from '../analysisMethods';
 import { Link } from 'react-router-dom';
+import QualityPanel from '../components/Analysis/QualityPanel';
 import ProgressModal from '../components/Analysis/ProgressModal';
 
 import useAnalysisStore from '../store/analysisStore';
@@ -44,7 +45,7 @@ function StepSelectData() {
       const res = id ? await loadScene(id, selectedRegion) : await loadDemoData(satelliteType, selectedRegion);
       const d = res.data;
       if (d.success) {
-        setDataLoaded({ imageShape: d.image_shape, wavelengthRange: d.wavelength_range, nBands: d.n_bands, rgbPreview: d.rgb_preview, sceneInfo: { geo: d.geo, token: d.window_id, name: d.scene, crs: d.crs, shape: d.source_shape, calibration: d.calibration } });
+        setDataLoaded({ imageShape: d.image_shape, wavelengthRange: d.wavelength_range, nBands: d.n_bands, rgbPreview: d.rgb_preview, sceneInfo: { quality: d.quality, geo: d.geo, token: d.window_id, name: d.scene, crs: d.crs, shape: d.source_shape, calibration: d.calibration } });
         toast.success('EnMAP window loaded');
         setStep(2);
       } else {
@@ -192,6 +193,7 @@ function StepPreview() {
 
         {/* Data info */}
         <div className="space-y-3">
+          <QualityPanel quality={sceneInfo?.quality} />
           {sceneInfo?.geo && <Link to="/" className="btn-secondary">Draw region on map</Link>}
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Data Properties</h3>
           {imageShape && (
@@ -216,7 +218,7 @@ function StepPreview() {
               <div className="text-xs text-slate-400 leading-relaxed">
                 <p className="font-semibold text-brand-300 mb-1">About the RGB Preview</p>
                 The preview uses bands closest to 650nm (Red), 550nm (Green), and 450nm (Blue)
-                with a 2–98% histogram stretch. This window is exploratory. Cloud screening and mineral validation are not yet complete.
+                with a 2–98% histogram stretch. This window is exploratory. Usable pixels passed the available checks, not geological validation.
               </div>
             </div>
           </div>

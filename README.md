@@ -6,6 +6,8 @@
 
 ## Hyperspectral Mineral Exploration Platform for Critical Minerals
 
+**Quality screening:** Keep the matching `QL_QUALITY_*` and `QL_PIXELMASK` TIFFs beside the spectral image or in its ZIP folder. Missing layers trigger a partial-screening notice. Misaligned masks are rejected. For mineral screening the app keeps land and excludes flagged pixels, NDVI > 0.40 when red/NIR bands are available, and incomplete or negative spectra. It removes bands at 1350–1450 and 1800–1950 nm and wholly invalid bands. These are conservative app defaults, not proof of geological suitability. Preview and Results show usable and selected areas separately.
+
 *Detect clay, iron oxide and carbonate minerals from EnMAP satellite imagery — and explore thousands of global rare-earth occurrences from the USGS database — in one full-stack web app.*
 
 <p>
@@ -152,10 +154,10 @@ Open **http://localhost:5173** — the Dashboard's health pill turns *Live* once
 
 A dedicated world-map explorer (`/ree`) over the **USGS Global Rare Earth Element Occurrence Database**. The Flask REE service parses the official Excel workbook (openpyxl, parsed once per process and cached) into GeoJSON with 26 cleaned attributes per site; rows with invalid coordinates are skipped.
 
-- 🗺️ **Clustered world map** — color-graded marker clusters (indigo → amber → red as density grows), spiderfy at max zoom, hover tooltips; 3 basemaps (Dark / Satellite / Streets), legend, live cursor coordinates.
+- 🗺️ **Clustered world map** — Satellite by default, with Streets available. Markers start in By Type mode. Zoom stays above the collapsible legend.
 - 🎨 **Two color modes** — *By Status* (Deposit 🟢 / Occurrence 🟠 / Showing 🟣 + uncertain "(?)" variants) or *By Deposit Type* (10 classes: carbonatite, carbonatite + residual enrichment, alkaline igneous, shoreline/alluvial placers, bauxite, supergene, U-deposit, other igneous, unclassified).
 - 🔎 **Live filters** — free-text search (name/commodity) plus Region, Status and Deposit-Type dropdowns built from live database stats; server-side filtering via `/api/ree/filter`, with an animated site-count badge. Note: Deposit-Type filtering currently works only for types whose display label is a substring of the database value (carbonatite, alkaline igneous, bauxite, supergene, other igneous, unclassified); the Placer (shore), Placer (alluvial), Carbonatite+ and U-deposit options return no sites.
-- 📈 **4-tab stats sidebar** — Overview KPIs + status donut + region bars • top-12 Countries • ranked Deposit Types • discovery Timeline by decade.
+- 📈 **4-tab stats drawer** — overview with a status donut and region ranking, a searchable full-name country list, ranked deposit types and a discovery timeline. Statistics follow the current map filters. Click or drag the edge handle to open or close the drawer; Escape closes it.
 - 📋 **Deposit detail panel** — slide-in card with up to 21 fields: commodities, REE minerals, host lithology, geological age, HREE:LREE notes and ratio, discovery year, operating company, and an Ore Mt / TREO Mt / grade % resource highlight box.
 - 📤 **CSV export** — download the currently filtered sites as `ree_deposits.csv`.
 
@@ -242,7 +244,7 @@ HyperMineral maps alteration minerals from their diagnostic absorption features 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/ree/all` | Full GeoJSON FeatureCollection of all REE occurrences (26 properties each; cached 1 h) |
-| `GET` | `/api/ree/stats` | Totals, top-30 countries, regions, statuses, top-15 deposit types, discoveries by decade |
+| `GET` | `/api/ree/stats` | Totals, all country labels, regions, statuses, top-15 deposit types, discoveries by decade |
 | `GET` | `/api/ree/filter` | Query params `region`, `country`, `dep_type`, `status`, `search`, `limit` — case-insensitive substring matching |
 
 </details>
@@ -299,7 +301,7 @@ Hyperspectral-Analysis-for-critical-minerals/
 - **Port conflicts** — Flask :5000, Node :3001, Vite :5173 must all be free; adjust `PORT` / `PYTHON_API_URL` in `backend/.env` if needed.
 - **Large scenes** — load a scene, choose **Draw region on map**, draw a rectangle or polygon inside the gold outline, then select the matching scene again. Only pixel centers inside the shape are analyzed. The bounding window must fit 256 × 256 source pixels. Without a selection the preview defaults to the center. The run summary retains the CRS, transform and source offsets.
 - **Missing wavelength metadata** — the loader falls back to a default 420–2450 nm linear wavelength grid; supply ENVI `.hdr` files for exact band centers.
-- **Runtime internet access** — basemap tiles (OSM/Carto/Esri), Nominatim geocoding, Google Fonts and the unpkg Leaflet CSS load from external hosts; the map pages need connectivity.
+- **Runtime internet access** — basemap tiles (OSM/Esri), Nominatim geocoding, Google Fonts and the unpkg Leaflet CSS load from external hosts; the map pages need connectivity.
 
 </details>
 
@@ -324,7 +326,7 @@ EnMAP imagery is subject to the [EnMAP data license](https://www.enmap.org/); th
 
 **Oshadhi K. Herath** — [@oshadhiherath1994](https://github.com/oshadhiherath1994)
 
-Issues and contributions are welcome via [GitHub](https://github.com/oshadhiherath1994/Hyperspectral-Analysis-for-critical-minerals).
+Issues and contributions are welcome via [GitHub](https://github.com/tabish-pro/Hyperspectral-Analysis-for-critical-minerals).
 
 ---
 

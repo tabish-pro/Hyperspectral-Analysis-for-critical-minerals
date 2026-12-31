@@ -5,7 +5,7 @@ import {
 } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import {
-  BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell,
+  XAxis, YAxis, ResponsiveContainer, Cell,
   PieChart, Pie, Tooltip as RTooltip, LineChart, Line
 } from 'recharts';
 import {
@@ -42,22 +42,21 @@ const DEP_TYPE_COLOR = {
 };
 
 const TILE_LAYERS = {
-  dark:      { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',        label: 'Dark' },
   satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', label: 'Satellite' },
   streets:   { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',                   label: 'Streets' },
 };
 
-const fmtNum = n => n >= 1e6 ? `${(n/1e6).toFixed(1)}M` : n >= 1e3 ? `${(n/1e3).toFixed(0)}k` : String(n ?? '–');
+const fmtNum = n => Number(n || 0).toLocaleString('en-US');
 
 // ── custom cluster icon ───────────────────────────────────────────────────────
 function createClusterIcon(cluster) {
   const count = cluster.getChildCount();
   const size  = count > 500 ? 52 : count > 100 ? 42 : count > 20 ? 34 : 28;
-  const bg    = count > 500 ? 'rgba(239,68,68,0.85)' : count > 100 ? 'rgba(245,158,11,0.85)' : 'rgba(99,102,241,0.85)';
+  const bg = count > 100 ? '#ffcf45' : '#084480';
   return L.divIcon({
     html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${bg};
-           border:2px solid rgba(255,255,255,0.4);display:flex;align-items:center;justify-content:center;
-           font-weight:700;font-size:${size > 40 ? 13 : 11}px;color:white;
+           border:2px solid rgba(255,255,255,0.88);display:flex;align-items:center;justify-content:center;
+           font-weight:700;font-size:${size > 40 ? 13 : 11}px;color:${count>100?'#102844':'white'};
            box-shadow:0 2px 10px rgba(0,0,0,0.4);">${count}</div>`,
     className: '', iconSize: [size, size], iconAnchor: [size/2, size/2]
   });
@@ -115,7 +114,7 @@ function ReeMap({ features, colorBy, tileKey, onSelect, selected }) {
       zoomControl={false}
       ref={mapRef}
     >
-      <TileLayer key={tileKey} url={tile.url} maxZoom={19} />
+      <TileLayer key={tileKey} url={tile.url} attribution={tileKey==='satellite'?'Tiles © Esri, Maxar, Earthstar Geographics':'© OpenStreetMap contributors'} maxZoom={19} />
       <ZoomButtons />
       <CoordTracker onMove={setCursor} />
 
@@ -159,9 +158,9 @@ function ReeMap({ features, colorBy, tileKey, onSelect, selected }) {
       {/* Cursor coords */}
       {cursor && (
         <div style={{
-          position:'absolute', bottom:10, right:10, zIndex:1000,
+          position:'absolute', bottom:24, right:12, zIndex:1000,
           background:'rgba(15,23,42,0.85)', border:'1px solid rgba(51,65,85,0.7)',
-          borderRadius:8, padding:'3px 10px', fontFamily:'monospace', fontSize:10, color:'#94a3b8'
+          borderRadius:8, padding:'3px 10px', fontFamily:'monospace', fontSize:11, color:'white',pointerEvents:'none'
         }}>
           {cursor.lat.toFixed(4)}°  {cursor.lng.toFixed(4)}°
         </div>
@@ -172,18 +171,15 @@ function ReeMap({ features, colorBy, tileKey, onSelect, selected }) {
 
 function ZoomButtons() {
   const map = useMap();
-  return (
-    <div style={{ position:'absolute', bottom:50, left:10, zIndex:1000, display:'flex', flexDirection:'column', gap:4 }}>
-      {[{label:'+', fn:()=>map.zoomIn()},{label:'−',fn:()=>map.zoomOut()}].map(({label,fn})=>(
-        <button key={label} onClick={fn}
-          style={{width:32,height:32,borderRadius:8,background:'rgba(15,23,42,0.9)',
-                  border:'1px solid rgba(51,65,85,0.7)',color:'white',fontSize:18,
-                  cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+  useEffect(()=>{
+    const observer=new ResizeObserver(()=>map.invalidateSize({animate:false, debounceMoveend:true}));
+    observer.observe(map.getContainer());
+    return ()=>observer.disconnect();
+  },[map]);
+  return <div className="qi-zoom" onDoubleClick={e=>e.stopPropagation()}>
+    <button aria-label="Zoom in" onClick={()=>map.zoomIn()}>+</button>
+    <button aria-label="Zoom out" onClick={()=>map.zoomOut()}>−</button>
+  </div>;
 }
 
 function CoordTracker({ onMove }) {
@@ -227,7 +223,7 @@ function DepositPanel({ feature, onClose }) {
     <motion.div
       initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
       transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-      className="absolute right-0 top-0 h-full w-80 bg-slate-900/98 backdrop-blur-md border-l border-slate-700/60 z-[2000] flex flex-col shadow-2xl"
+      className="absolute right-0 top-0 h-full w-80 bg-slate-900 backdrop-blur-md border-l border-slate-700/60 z-[2000] flex flex-col shadow-2xl"
     >
       {/* Header */}
       <div className="px-4 py-3 border-b border-slate-700/60 flex items-start justify-between gap-2">
@@ -289,18 +285,32 @@ function DepositPanel({ feature, onClose }) {
 }
 
 // ── Stats sidebar ─────────────────────────────────────────────────────────────
-function StatsSidebar({ stats, features, colorBy }) {
+function RankedList({ rows }) {
+  const max = Math.max(1,...rows.map(r=>r.count));
+  return <ol className="qi-ranking">{rows.map(({name,count}) => (
+    <li key={name}><span>{name}</span><strong>{fmtNum(count)}</strong>
+      <div><i style={{width:`${100*count/max}%`}} /></div>
+    </li>))}</ol>;
+}
+
+function StatsSidebar({ features }) {
   const [tab, setTab] = useState('overview');
-
-  if (!stats) return (
-    <div className="flex items-center justify-center h-32">
-      <Loader2 className="w-5 h-5 text-brand-400 animate-spin" />
-    </div>
-  );
-
-  const countryData = Object.entries(stats.countries || {}).slice(0, 12).map(([k, v]) => ({ name: k.length > 12 ? k.slice(0,12)+'…' : k, count: v }));
-  const depTypeData = Object.entries(stats.dep_types || {}).slice(0, 10).map(([k, v]) => ({ name: k, count: v }));
-  const regionData  = Object.entries(stats.regions  || {}).map(([k, v]) => ({ name: k, count: v, fill: '#6366f1' }));
+  const [query,setQuery] = useState('');
+  const stats = useMemo(() => {
+    const s = {countries:{},regions:{},statuses:{},dep_types:{},discoveries_by_decade:{}};
+    const add = (bucket,key) => { bucket[key]=(bucket[key] || 0)+1; };
+    for (const {properties:p} of features) {
+      add(s.countries,p.country || 'Unknown'); add(s.statuses,p.status || 'Unknown');
+      add(s.regions,p.region || 'Unknown'); add(s.dep_types,p.dep_type_short || 'Unclassified');
+      if (p.discov_yr) add(s.discoveries_by_decade, Math.floor(p.discov_yr/10)*10);
+    }
+    return s;
+  },[features]);
+  const rank = obj => Object.entries(obj).map(([name,count])=>({name,count}))
+    .sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name));
+  const countryData = rank(stats.countries).filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const depTypeData = rank(stats.dep_types);
+  const regionData = rank(stats.regions);
   const statusData  = Object.entries(stats.statuses || {}).map(([k, v]) => ({ name: k, value: v }));
   const decadeData  = Object.entries(stats.discoveries_by_decade || {}).map(([k, v]) => ({ year: k, count: v }));
 
@@ -318,7 +328,7 @@ function StatsSidebar({ stats, features, colorBy }) {
       {/* Tab bar */}
       <div className="flex border-b border-slate-800 shrink-0">
         {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => setTab(id)}
+          <button key={id} aria-pressed={tab===id} onClick={() => setTab(id)}
             className={`flex-1 py-2 flex flex-col items-center gap-0.5 transition-colors text-[10px] font-semibold
               ${tab === id ? 'text-brand-400 border-b-2 border-brand-500' : 'text-slate-500 hover:text-slate-300'}`}>
             <Icon className="w-3.5 h-3.5" />
@@ -327,7 +337,7 @@ function StatsSidebar({ stats, features, colorBy }) {
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+      <div key={tab} className="flex-1 overflow-y-auto p-4 space-y-4">
 
         {tab === 'overview' && (
           <>
@@ -356,15 +366,15 @@ function StatsSidebar({ stats, features, colorBy }) {
                     outerRadius={55} innerRadius={28} paddingAngle={2}>
                     {statusData.map((d) => <Cell key={d.name} fill={STATUS_FILL[d.name] || '#64748b'} />)}
                   </Pie>
-                  <RTooltip formatter={(v, n) => [v, n]}
-                    contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:8, fontSize:11 }} />
+                  <RTooltip formatter={(v, n) => [fmtNum(v), n]}
+                    contentStyle={{ background:'#05274d',color:'#fff',border:'1px solid #fff',borderRadius:7,fontSize:13,boxShadow:'0 3px 12px #10284433' }} itemStyle={{color:'#fff',fontWeight:600}} labelStyle={{color:'#ffcf45'}} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="flex flex-wrap gap-1.5 mt-1">
                 {statusData.map(d => (
                   <div key={d.name} className="flex items-center gap-1 text-[10px] text-slate-400">
                     <div className="w-2 h-2 rounded-full" style={{ background: STATUS_FILL[d.name] || '#64748b' }} />
-                    {d.name} ({d.value})
+                    {d.name} ({fmtNum(d.value)})
                   </div>
                 ))}
               </div>
@@ -373,53 +383,19 @@ function StatsSidebar({ stats, features, colorBy }) {
             {/* Regions bar */}
             <div>
               <p className="label mb-2">By Region</p>
-              <ResponsiveContainer width="100%" height={160}>
-                <BarChart data={regionData} layout="vertical" margin={{ left: 4, right: 20, top: 0, bottom: 0 }}>
-                  <XAxis type="number" tick={{ fill: '#64748b', fontSize: 9 }} axisLine={false} tickLine={false} />
-                  <YAxis type="category" dataKey="name" tick={{ fill: '#94a3b8', fontSize: 9 }} width={90} axisLine={false} tickLine={false} />
-                  <RTooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:8, fontSize:11 }} />
-                  <Bar dataKey="count" radius={[0,3,3,0]} fill="#6366f1" />
-                </BarChart>
-              </ResponsiveContainer>
+              <RankedList rows={regionData} />
             </div>
           </>
         )}
 
         {tab === 'countries' && (
           <div>
-            <p className="label mb-2">Top Countries ({Object.keys(stats.countries||{}).length} total)</p>
-            <ResponsiveContainer width="100%" height={320}>
-              <BarChart data={countryData} layout="vertical" margin={{ left: 0, right: 25, top: 0, bottom: 0 }}>
-                <XAxis type="number" tick={{ fill: '#64748b', fontSize: 9 }} axisLine={false} tickLine={false} />
-                <YAxis type="category" dataKey="name" tick={{ fill: '#94a3b8', fontSize: 9 }} width={86} axisLine={false} tickLine={false} />
-                <RTooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:8, fontSize:11 }} />
-                <Bar dataKey="count" radius={[0,3,3,0]}>
-                  {countryData.map((_, i) => <Cell key={i} fill={`hsl(${230 + i * 12},60%,${60 - i * 2}%)`} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            <label className="label" htmlFor="country-query">Countries ({countryData.length})</label>
+            <input id="country-query" className="input mb-4" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a country…" />
+            {countryData.length ? <RankedList rows={countryData}/> : <p className="text-sm">No matching countries.</p>}
           </div>
         )}
-
-        {tab === 'types' && (
-          <div>
-            <p className="label mb-2">By Deposit Type</p>
-            <div className="space-y-2">
-              {depTypeData.map(({ name, count }) => (
-                <div key={name}>
-                  <div className="flex justify-between text-[11px] mb-0.5">
-                    <span className="text-slate-300">{name}</span>
-                    <span className="text-slate-500 font-mono">{count}</span>
-                  </div>
-                  <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                    <div className="h-full rounded-full transition-all duration-700"
-                      style={{ width: `${(count / depTypeData[0].count) * 100}%`, background: DEP_TYPE_COLOR[name] || '#6366f1' }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {tab === 'types' && <div><p className="label">Deposit types</p><RankedList rows={depTypeData}/></div>}
 
         {tab === 'timeline' && (
           <div>
@@ -428,7 +404,7 @@ function StatsSidebar({ stats, features, colorBy }) {
               <LineChart data={decadeData} margin={{ left: -10, right: 10, top: 5, bottom: 5 }}>
                 <XAxis dataKey="year" tick={{ fill: '#94a3b8', fontSize: 9 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: '#64748b', fontSize: 9 }} axisLine={false} tickLine={false} />
-                <RTooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:8, fontSize:11 }} />
+                <RTooltip contentStyle={{ background:'#05274d',color:'#fff',border:'1px solid #fff',borderRadius:7,fontSize:13,boxShadow:'0 3px 12px #10284433' }} itemStyle={{color:'#fff',fontWeight:600}} labelStyle={{color:'#ffcf45'}} />
                 <Line type="monotone" dataKey="count" stroke="#6366f1" strokeWidth={2}
                   dot={{ fill: '#6366f1', r: 3 }} activeDot={{ r: 5 }} />
               </LineChart>
@@ -509,34 +485,28 @@ function FilterBar({ stats, filters, onChange }) {
 
 // ── Legend ────────────────────────────────────────────────────────────────────
 function Legend({ colorBy }) {
-  const entries = colorBy === 'status'
-    ? Object.entries(STATUS_COLOR)
-    : Object.entries(DEP_TYPE_COLOR).slice(0, 10);
-
-  return (
-    <div className="absolute bottom-4 left-4 z-[1000] bg-slate-900/92 backdrop-blur-sm border border-slate-700/60 rounded-xl p-3 shadow-xl">
-      <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
-        {colorBy === 'status' ? 'Status' : 'Deposit Type'}
-      </p>
-      <div className="space-y-1">
-        {entries.map(([name, color]) => (
-          <div key={name} className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: color }} />
-            <span className="text-[10px] text-slate-400">{name}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  const [open,setOpen] = useState(()=>window.innerWidth>760);
+  const entries = Object.entries(colorBy==='status' ? STATUS_COLOR : DEP_TYPE_COLOR);
+  return <section className="qi-legend">
+    <button aria-expanded={open} onClick={()=>setOpen(!open)}>
+      {colorBy==='status'?'Status':'Deposit type'} <ChevronDown size={15} className={open?'rotate-180':''}/>
+    </button>
+    {open && <ul>{entries.map(([name,color])=><li key={name}><i style={{background:color}}/>{name}</li>)}</ul>}
+  </section>;
 }
 
-// ── Main dashboard ────────────────────────────────────────────────────────────
 export default function ReeDashboard() {
   const [filters, setFilters]     = useState({ region:'All', status:'All', dep_type:'All', search:'' });
-  const [colorBy, setColorBy]     = useState('status');   // 'status' | 'dep_type'
-  const [tileKey, setTileKey]     = useState('dark');
+  const [colorBy, setColorBy]     = useState('dep_type');   // 'status' | 'dep_type'
+  const [tileKey, setTileKey]     = useState('satellite');
   const [selected, setSelected]   = useState(null);
-  const [showStats, setShowStats] = useState(true);
+  const [showStats, setShowStats] = useState(()=>window.innerWidth>=960);
+  const drag = useRef(0);
+  useEffect(()=>{
+    const close=e=>{if(e.key==='Escape') { if(selected) setSelected(null); else setShowStats(false); }};
+    window.addEventListener('keydown',close);
+    return ()=>window.removeEventListener('keydown',close);
+  },[selected]);
 
   const { data, stats, loading, error } = useReeData(filters);
   const features = data?.features || [];
@@ -552,12 +522,12 @@ export default function ReeDashboard() {
   }, [features]);
 
   return (
-    <div className="flex flex-col flex-1 overflow-hidden bg-slate-950">
+    <div className="qi-ree flex flex-col flex-1 overflow-hidden bg-slate-950">
 
       {/* ── Top bar ─────────────────────────────────────────────────────── */}
-      <div className="shrink-0 flex items-center gap-3 px-4 py-2.5 bg-slate-900/95 border-b border-slate-800">
+      <div className="qi-tools shrink-0 flex items-center gap-3 px-4 py-2.5 bg-slate-900/95 border-b border-slate-800">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-md">
+          <div className="w-7 h-7 rounded-lg bg-brand-600 flex items-center justify-center shadow-md">
             <Gem className="w-4 h-4 text-white" />
           </div>
           <div>
@@ -581,9 +551,9 @@ export default function ReeDashboard() {
         {/* Colour mode */}
         <div className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg p-0.5">
           {[{k:'status',l:'By Status'},{k:'dep_type',l:'By Type'}].map(({k,l})=>(
-            <button key={k} onClick={() => setColorBy(k)}
+            <button key={k} aria-pressed={colorBy===k} onClick={() => setColorBy(k)}
               className={`text-[11px] px-2.5 py-1 rounded-md font-medium transition-all
-                ${colorBy===k ? 'bg-brand-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+                ${colorBy===k ? 'bg-brand-600 text-white' : 'text-slate-400 hover:text-brand-700'}`}>
               {l}
             </button>
           ))}
@@ -592,16 +562,16 @@ export default function ReeDashboard() {
         {/* Tile layer */}
         <div className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg p-0.5">
           {Object.entries(TILE_LAYERS).map(([k,{label}])=>(
-            <button key={k} onClick={() => setTileKey(k)}
+            <button key={k} aria-pressed={tileKey===k} onClick={() => setTileKey(k)}
               className={`text-[11px] px-2 py-1 rounded-md font-medium transition-all
-                ${tileKey===k ? 'bg-slate-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+                ${tileKey===k ? 'bg-brand-600 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
               {label}
             </button>
           ))}
         </div>
 
         {/* Stats toggle */}
-        <button onClick={() => setShowStats(v => !v)}
+        <button aria-controls="ree-stats-body" aria-expanded={showStats} onClick={() => setShowStats(v => !v)}
           className={`btn-ghost text-xs px-3 py-1.5 rounded-lg border ${showStats ? 'border-brand-700/50 text-brand-300' : 'border-slate-700'}`}>
           <BarChart3 className="w-3.5 h-3.5" />
           Stats
@@ -614,7 +584,7 @@ export default function ReeDashboard() {
       </div>
 
       {/* ── Filter bar ───────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 overflow-x-auto shrink-0">
+      <div className="qi-filters flex items-center gap-2 px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 overflow-x-auto shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
           <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
           <span className="text-xs font-semibold text-slate-400">Filters</span>
@@ -651,7 +621,7 @@ export default function ReeDashboard() {
       <div className="flex flex-1 overflow-hidden relative">
 
         {/* Map */}
-        <div className="flex-1 relative">
+        <div className="flex-1 relative min-w-0 overflow-hidden">
           {loading && (
             <div className="absolute inset-0 bg-slate-950/60 flex items-center justify-center z-[3000]">
               <div className="card px-6 py-4 flex items-center gap-3">
@@ -676,17 +646,21 @@ export default function ReeDashboard() {
         </div>
 
         {/* Stats panel */}
-        <AnimatePresence>
-          {showStats && (
-            <motion.div
-              initial={{ width: 0, opacity: 0 }} animate={{ width: 256, opacity: 1 }} exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="shrink-0 border-l border-slate-800 bg-slate-900/60 overflow-hidden"
-            >
-              <StatsSidebar stats={stats} features={features} colorBy={colorBy} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <aside id="ree-stats" className="qi-drawer" data-open={showStats}>
+          <button className="qi-pull" type="button" onClick={()=>setShowStats(v=>!v)}
+            aria-expanded={showStats} aria-controls="ree-stats-body"
+            aria-label={showStats ? 'Collapse statistics' : 'Open statistics'}
+            title={showStats ? 'Collapse statistics' : 'Open statistics'}
+            onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId); drag.current=e.clientX;}}
+            onPointerUp={e=>{const delta=e.clientX-drag.current; if(Math.abs(delta)>24){drag.current=null; setShowStats(delta<0);}}}
+            onClickCapture={e=>{if(drag.current===null && e.detail){e.stopPropagation();drag.current=0;}}}>
+            {showStats ? <ChevronRight size={18}/> : <ChevronLeft size={18}/>}
+            <span>Stats</span>
+          </button>
+          <div id="ree-stats-body" hidden={!showStats} className="h-full">
+            <StatsSidebar features={features} />
+          </div>
+        </aside>
 
         {/* Deposit detail panel */}
         <AnimatePresence>

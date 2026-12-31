@@ -100,7 +100,7 @@ export default function AboutPage() {
         {/* Links */}
         <div className="flex items-center gap-3">
           <a
-            href="https://github.com/oshadhiherath1994/Hyperspectral-Analysis-for-critical-minerals"
+            href="https://github.com/tabish-pro/Hyperspectral-Analysis-for-critical-minerals"
             target="_blank"
             rel="noreferrer"
             className="btn-secondary text-xs"

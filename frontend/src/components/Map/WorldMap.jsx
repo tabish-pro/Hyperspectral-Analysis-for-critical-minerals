@@ -52,13 +52,7 @@ const TILE_LAYERS = {
     attribution: '© Esri',
     maxZoom: 19
   },
-  dark: {
-    label: 'Dark',
-    icon: Layers,
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '© CartoDB',
-    maxZoom: 19
-  },
+
 };
 
 // ── Drawing event handler (inner map component) ───────────────────────────────
@@ -291,12 +285,12 @@ export default function WorldMap({ onRegionSelected, footprint }) {
   }, []);
 
   return (
-    <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60">
+    <div className="relative w-full h-full rounded-xl overflow-hidden shadow-sm border border-slate-700/60">
 
       {/* ── Search bar ─────────────────────────────────────────────────── */}
       <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] w-full max-w-lg px-4" data-search-box>
         <div className="relative">
-          <div className="flex items-center bg-slate-900/95 backdrop-blur-md rounded-xl border border-slate-600/60 shadow-xl shadow-slate-950/60 overflow-hidden">
+          <div className="flex items-center bg-slate-900/95 backdrop-blur-md rounded-xl border border-slate-600/60 shadow-md overflow-hidden">
             <div className="pl-3.5 pr-2 shrink-0">
               {geocoder.loading
                 ? <Loader2 className="w-4 h-4 text-brand-400 animate-spin" />
@@ -354,7 +348,7 @@ export default function WorldMap({ onRegionSelected, footprint }) {
               className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-lg transition-all duration-200
                 ${mode === m
                   ? 'bg-brand-600 text-white ring-2 ring-brand-400 ring-offset-1 ring-offset-slate-900'
-                  : 'bg-slate-900/90 backdrop-blur-sm text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-700/60'
+                  : 'bg-slate-900/90 backdrop-blur-sm text-slate-300 hover:text-brand-700 hover:bg-slate-800 border border-slate-700/60'
                 }`}
             >
               <Icon className="w-4 h-4" />
@@ -383,7 +377,7 @@ export default function WorldMap({ onRegionSelected, footprint }) {
       {/* ── Layer switcher (top-right) ──────────────────────────────────── */}
       <div className="absolute top-4 right-4 z-[1000]" data-layers-box>
         <button onClick={() => setShowLayers(v => !v)}
-          className="flex items-center gap-2 bg-slate-900/90 backdrop-blur-sm border border-slate-700/60 rounded-xl px-3 py-2 text-xs text-slate-300 hover:text-white shadow-lg transition-all">
+          className="flex items-center gap-2 bg-slate-900/90 backdrop-blur-sm border border-slate-700/60 rounded-xl px-3 py-2 text-xs text-slate-300 hover:text-brand-700 shadow-lg transition-all">
           <Layers className="w-3.5 h-3.5" />
           <span>{tile.label}</span>
           <ChevronDown className={`w-3 h-3 transition-transform ${showLayers ? 'rotate-180' : ''}`} />
@@ -569,7 +563,7 @@ function CoordDisplay() {
       background:rgba(15,23,42,0.85);backdrop-filter:blur(6px);
       border:1px solid rgba(51,65,85,0.6);border-radius:8px;
       padding:4px 10px;font-family:monospace;font-size:10px;
-      color:#94a3b8;pointer-events:none;
+      color:#ffffff;pointer-events:none;
     `;
     el.id = 'coord-display';
     map.getContainer().appendChild(el);

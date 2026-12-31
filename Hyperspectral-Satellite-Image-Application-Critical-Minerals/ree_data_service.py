@@ -143,7 +143,7 @@ def get_stats() -> dict:
 
     return {
         "total": len(features),
-        "countries": dict(countries.most_common(30)),
+        "countries": dict(countries.most_common()),
         "regions":   dict(regions.most_common()),
         "statuses":  dict(statuses.most_common()),
         "dep_types": dict(dep_types.most_common(15)),

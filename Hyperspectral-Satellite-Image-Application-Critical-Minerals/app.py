@@ -178,7 +178,7 @@ def open_scene():
         response = jsonify(success=True, image_shape=list(data.shape), n_bands=data.shape[2],
                            wavelength_range=[meta['wavelengths'][0], meta['wavelengths'][-1]],
                            rgb_preview=rgb, scene=meta['scene'], crs=str(meta['crs']),
-                           geo=meta['geo'],window_id=meta['window_id'], source_shape=meta['source_shape'], calibration=meta['calibration'])
+                           quality=meta['quality'],geo=meta['geo'],window_id=meta['window_id'], source_shape=meta['source_shape'], calibration=meta['calibration'])
         demo_analysis = scene
         return response
     except (ValueError, OSError, RuntimeError, BadZipFile, ParseError) as exc:
@@ -217,9 +217,12 @@ def crop_region():
         meta = demo_analysis.metadata
         meta['transform'] = meta['transform'] * Affine.translation(min_col,min_row)
         meta.update(height=cropped_data.shape[0],width=cropped_data.shape[1],window_id=os.urandom(16).hex())
+        from quality import report
+        meta['masks'] = {k:m[min_row:max_row,min_col:max_col] for k,m in meta['masks'].items()}
+        _,meta['quality'] = report(meta['masks'],meta['quality'],meta['crs'],meta['transform'])
         geo = meta['geo']
         geo.update(row=geo['row']+min_row,col=geo['col']+min_col,transform=list(meta['transform'])[:6],
-                   pixels=int(np.isfinite(cropped_data).any(axis=2).sum()),type='pixel crop',outline=None)
+                   pixels=meta['quality']['selected'],type='pixel crop',outline=None)
         demo_analysis.image_data = cropped_data
         
         # Generate RGB preview of cropped region
@@ -227,7 +230,7 @@ def crop_region():
         
         return jsonify({
             'success': True,
-            'message': 'Region cropped successfully', 'window_id':meta['window_id'], 'geo':geo,
+            'message': 'Region cropped successfully', 'quality':meta['quality'], 'window_id':meta['window_id'], 'geo':geo,
             'image_shape': list(cropped_data.shape),
             'rgb_preview': rgb_data
         })
